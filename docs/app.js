@@ -1,5 +1,6 @@
 import { initPass } from './pass.js';
 import { initRx, renderArchive } from './rx.js';
+import { initField } from './field.js';
 export const $ = id => document.getElementById(id);
 let tt;
 export function toast(s) { const t = $('toast'); t.textContent = s; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4500); }
@@ -12,5 +13,5 @@ export function show(p) {
   scrollTo(0, 0); if (p === 'arc') renderArchive(); if (p === 'pass') dispatchEvent(new Event('resize'));
 }
 document.querySelector('nav').onclick = e => e.target.dataset.p && show(e.target.dataset.p);
-queueMicrotask(() => { initPass(); initRx(); });
+queueMicrotask(() => { initPass(); initRx(); initField(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });

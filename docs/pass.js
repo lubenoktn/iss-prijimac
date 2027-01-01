@@ -83,20 +83,16 @@ function tick() {
   if ($('p-pass').hidden) return;
   if (head) {                                         // smer k ISS, pred preletom k miestu, kde vyjde
     const q = live && !sel ? s : cur()?.track[0], a = $('aim'); a.hidden = !q;
-    if (q) {
-      const dx = turn(q.az - head.az), dy = q.el - head.el, hit = Math.hypot(dx * Math.cos(q.el * Math.PI / 180), dy) < 12;
-      a.className = 'aim' + (hit ? ' hit' : '');
-      a.textContent = hit ? 'Mieriš správne' : [Math.abs(dx) > 8 ? `${dx > 0 ? 'doprava' : 'doľava'} ${deg(Math.abs(dx))}` : '', Math.abs(dy) > 8 ? `${dy > 0 ? 'vyššie' : 'nižšie'} ${deg(Math.abs(dy))}` : ''].filter(Boolean).join(', ') || 'Ešte kúsok';
-    }
+    if (q) { const g = guide(q); a.className = 'aim' + (g.hit ? ' hit' : ''); a.textContent = g.hit ? 'Mieriš správne' : g.t.join(', ') || 'Ešte kúsok'; }
   }
   draw(s);
 }
 
-function draw(s = orb.at(now())) {
-  const c = $('radar'), w = c.clientWidth; if (!w || !s) return;
+export function draw(s = orb.at(now()), c = $('radar'), pass = null) {
+  const small = c.id !== 'radar', w = c.clientWidth; if (!w || !s) return;
   const k = devicePixelRatio || 1; if (c.width !== Math.round(w * k)) c.width = c.height = Math.round(w * k);
   const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, w, w);
-  const m = w / 2, r = m - 24, rot = head ? head.az : 0;
+  const m = w / 2, r = m - (small ? 20 : 24), rot = head ? head.az : 0;
   const pt = (az, el, e = 0) => { const a = (az - rot) * Math.PI / 180, d = (90 - el) / 90 * r + e; return [m + Math.sin(a) * d, m - Math.cos(a) * d]; };
   x.fillStyle = '#221b17'; x.beginPath(); x.arc(m, m, r, 0, 7); x.fill();
   x.strokeStyle = '#4b3c33'; x.lineWidth = 1;
@@ -104,14 +100,14 @@ function draw(s = orb.at(now())) {
   for (let a = 0; a < 180; a += 45) { x.beginPath(); x.moveTo(...pt(a, 0)); x.lineTo(...pt(a + 180, 0)); x.stroke(); }
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 16px system-ui';
   ['S', 'V', 'J', 'Z'].forEach((t, i) => { x.fillStyle = i ? '#b9a596' : '#ff7f3f'; x.fillText(t, ...pt(i * 90, 0, 13)); });
-  const p = cur();
+  const p = pass || cur();
   if (p) {
     x.strokeStyle = '#ff7f3f'; x.lineWidth = 4; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath();
     p.track.forEach((q, i) => i ? x.lineTo(...pt(q.az, q.el)) : x.moveTo(...pt(q.az, q.el))); x.stroke();
     const [ax, ay] = pt(p.track[60].az, p.track[60].el), [bx, by] = pt(p.track[57].az, p.track[57].el), an = Math.atan2(ay - by, ax - bx);
     x.fillStyle = '#ff7f3f'; x.beginPath(); x.moveTo(ax + 10 * Math.cos(an), ay + 10 * Math.sin(an)); for (const d of [2.5, -2.5]) x.lineTo(ax + 9 * Math.cos(an + d), ay + 9 * Math.sin(an + d)); x.fill();
     x.font = '600 13px system-ui';
-    for (const q of p.switches) {                     // body, kde sa prepína kanál
+    if (!small) for (const q of p.switches) {         // body, kde sa prepína kanál
       const i = Math.min(59, Math.max(0, Math.round((q.ms - p.start) / (p.end - p.start) * 60))), a = p.track[i], [u, v] = pt(a.az, a.el);
       const b = p.track[i + 1], [u2, v2] = pt(b.az, b.el), l = Math.hypot(u2 - u, v2 - v) || 1;
       let nx = -(v2 - v) / l, ny = (u2 - u) / l; if ((nx * (u - m) + ny * (v - m) < 0) !== (a.el < 20)) { nx = -nx; ny = -ny; }
@@ -120,12 +116,25 @@ function draw(s = orb.at(now())) {
   }
   if (head) {
     const [u, v] = pt(head.az, Math.max(0, head.el)); x.strokeStyle = '#63d2bd'; x.lineWidth = 3;
-    x.beginPath(); x.arc(u, v, 16, 0, 7); x.moveTo(u - 24, v); x.lineTo(u + 24, v); x.moveTo(u, v - 24); x.lineTo(u, v + 24); x.stroke();
+    const g = small ? 0.6 : 1; x.beginPath(); x.arc(u, v, 16 * g, 0, 7); x.moveTo(u - 24 * g, v); x.lineTo(u + 24 * g, v); x.moveTo(u, v - 24 * g); x.lineTo(u, v + 24 * g); x.stroke();
   }
   if (s.el > 0) { const [u, v] = pt(s.az, s.el); x.fillStyle = '#fff'; x.strokeStyle = '#ff7f3f'; x.lineWidth = 4; x.beginPath(); x.arc(u, v, 9, 0, 7); x.fill(); x.stroke(); }
 }
 
-async function compass() {
+// Pokyn, kam otočiť telefón, aby mieril na q. Bez kompasu null.
+export function guide(q) {
+  if (!head) return null;
+  const dx = turn(q.az - head.az), dy = q.el - head.el;
+  return { hit: Math.hypot(dx * Math.cos(q.el * Math.PI / 180), dy) < 12,
+    t: [Math.abs(dx) > 8 ? `${dx > 0 ? 'doprava' : 'doľava'} ${deg(Math.abs(dx))}` : '', Math.abs(dy) > 8 ? `${dy > 0 ? 'vyššie' : 'nižšie'} ${deg(Math.abs(dy))}` : ''].filter(Boolean) };
+}
+export const orbit = () => orb;
+export const target = () => cur();
+export const findPass = ms => list.find(p => Math.abs(p.start - ms) < 6e5);
+export const nextPass = ms => list.find(p => p.start > ms);
+export { khz, hm, left, deg };
+
+export async function compass() {
   if (head) return;
   try { await window.DeviceOrientationEvent?.requestPermission?.(); } catch { }
   let v = null;

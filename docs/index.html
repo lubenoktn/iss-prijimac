@@ -17,6 +17,7 @@
   <p id="event" class="event"></p>
   <div class="next"><span id="nx-label">Počítam prelety…</span><strong id="nx-time">–</strong><span id="nx-sub"></span></div>
   <div id="tune" class="tune" hidden><span>Nalaď</span><b id="tn-f"></b><span id="tn-n"></span></div>
+  <button id="arm" class="wide main">Nahrať prelet automaticky</button>
   <canvas id="radar" role="img" aria-label="Radar oblohy s dráhou preletu"></canvas>
   <p id="aim" class="aim" hidden></p>
   <button id="compass" class="wide">Zapnúť kompas</button>
@@ -66,6 +67,32 @@
 </main>
 
 <nav><button data-p="pass" aria-current="page">Prelet</button><button data-p="rx">Príjem</button><button data-p="arc">Archív</button></nav>
+
+<div id="field" hidden>
+  <section id="f-pre">
+    <p class="dim">Nahrávanie sa spustí samo o</p>
+    <strong id="f-cd" class="huge">–</strong>
+    <p id="f-when"></p>
+    <div class="first"><span>Nalaď vopred<b id="f-first"></b></span><span>FM, 25 kHz<br>squelch 0</span></div>
+    <ul id="f-chk"></ul>
+    <p class="dim push">Appku nechaj otvorenú, na pozadí by mikrofón nefungoval.</p>
+    <div class="two"><button id="f-cancel">Zrušiť</button><button id="f-now" class="main">Nahrávať hneď</button></div>
+  </section>
+  <section id="f-live" hidden>
+    <div class="top"><span id="f-top"></span><button id="f-stop">Ukončiť</button></div>
+    <div class="tuneA" id="f-tune"><div><span>Nalaď</span><b id="f-ch"></b></div><div class="prog"><i id="f-pg"></i></div><div><span id="f-n1"></span><span id="f-n2"></span></div></div>
+    <canvas id="f-img" width="320" height="240"></canvas>
+    <div class="q"><span id="f-st">Čakám na signál</span><div class="bar"><i id="f-qb"></i></div><span id="f-qn"></span></div>
+    <div class="nav2"><canvas id="f-radar" role="img" aria-label="Radar s dráhou preletu"></canvas><div><b id="f-a1"></b><b id="f-a2"></b><span id="f-a3"></span></div></div>
+    <p class="rec2"><i></i><span id="f-rec"></span></p>
+  </section>
+  <section id="f-post" hidden>
+    <h1 id="f-sum"></h1><p id="f-sum2" class="dim"></p>
+    <div id="f-pics"></div>
+    <p id="f-nx" class="push"></p>
+    <div class="two"><button id="f-arc">Otvoriť archív</button><button id="f-again" class="main">Čakať na ďalší</button></div>
+  </section>
+</div>
 
 <dialog id="dlg">
   <canvas id="big" width="320" height="240"></canvas>

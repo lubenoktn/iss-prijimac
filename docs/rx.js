@@ -2,7 +2,9 @@ import { $, toast, cfg, save, stamp } from './app.js';
 import { now } from './pass.js';
 import * as db from './db.js';
 const W = 320, H = 240;
-let live = null, lock = null, devs = false;
+let live = null, lock = null, devs = false, mic = null, hook = null;
+export const onRx = f => { hook = f; };              // režim V teréne dostáva všetko, čo Príjem
+export const recording = () => live && { t: live.t, id: live.id };
 const opt = () => ({ smooth: cfg.get('smooth', 1) });
 const paint = (c, rgba) => c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba), W, H), 0, 0);
 const png = rgba => new Promise(r => { const c = document.createElement('canvas'); c.width = W; c.height = H; paint(c, rgba); c.toBlob(r, 'image/png'); });
@@ -26,6 +28,7 @@ function session(name, on, keep = true, sid = Date.now(), started = now()) {
 }
 
 function screen(m) {
+  hook?.(m); if (!$('field').hidden) return;
   if (m.type === 'start') { $('hint').hidden = true; $('st').textContent = 'Kreslím'; }
   if (m.type === 'line') { paint($('img'), m.rgba); $('hint').hidden = true; $('st').textContent = `Kreslím ${Math.round(m.lines / 2.4)} %`; qual(m.q); }
   if (m.type === 'drop') $('st').textContent = 'Čakám na signál';
@@ -34,14 +37,21 @@ function screen(m) {
 }
 function qual(q) { const p = Math.round(Math.max(0, Math.min(1, (q - 0.1) / 0.75)) * 100); $('qb').style.width = p + '%'; $('qn').textContent = p + ' %'; }
 
-async function wake() { try { lock = await navigator.wakeLock?.request('screen'); } catch { } }
-async function start() {
+export async function wake() { try { lock = await navigator.wakeLock?.request('screen'); } catch { } }
+export function level() {                             // hlasitosť v dB a špička 0 až 1
+  if (!mic) return null;
+  const b = new Float32Array(mic.an.fftSize); mic.an.getFloatTimeDomainData(b);
+  let s = 0, p = 0; for (const v of b) { s += v * v; p = Math.max(p, Math.abs(v)); }
+  return { db: 10 * Math.log10(s / b.length + 1e-12), peak: p };
+}
+export async function openMic() {
+  if (mic) return true;
   if (!navigator.mediaDevices?.getUserMedia) return warn('Mikrofón funguje len na adrese s https://.');
   let st; const id = cfg.get('dev', '');
   const c = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
   try { st = await navigator.mediaDevices.getUserMedia({ audio: id ? { ...c, deviceId: { exact: id } } : c }); }
   catch (e) {
-    if (e.name === 'OverconstrainedError' && id) { cfg.set('dev', ''); return start(); }
+    if (e.name === 'OverconstrainedError' && id) { cfg.set('dev', ''); return openMic(); }
     return warn({
       NotAllowedError: 'Mikrofón je zakázaný. Povoľ ho v nastaveniach stránky (ikona vedľa adresy) aj v nastaveniach systému.',
       NotFoundError: 'Toto zariadenie nemá pripojený mikrofón. Pripoj ho, alebo otvor appku na telefóne.',
@@ -52,27 +62,35 @@ async function start() {
   try { await ctx.audioWorklet.addModule('worklet.js'); } catch { st.getTracks().forEach(t => t.stop()); ctx.close(); return warn('Tento prehliadač nevie spracovať zvuk. Skús Chrome.'); }
   const src = ctx.createMediaStreamSource(st), tap = new AudioWorkletNode(ctx, 'tap'), an = ctx.createAnalyser(), g = ctx.createGain();
   g.gain.value = 0; an.fftSize = 4096; an.smoothingTimeConstant = 0.3; src.connect(tap); src.connect(an); tap.connect(g).connect(ctx.destination);
-  const w = session('Prelet', m => {
-    if (m.type === 'stopped') { toast(m.count ? `Uložené obrázky: ${m.count}` : 'Nahrávka je v archíve, obraz sa nenašiel.'); return; }
-    screen(m);
-  });
-  w.postMessage({ cmd: 'start', rate: ctx.sampleRate, opt: opt() });
-  tap.port.onmessage = e => w.postMessage({ cmd: 'pcm', x: e.data }, [e.data.buffer]);
-  live = { st, ctx, w, tap, t: Date.now() };
-  ctx.resume(); warn('');
+  mic = { st, ctx, tap, an }; ctx.resume(); warn('');
   const t = st.getAudioTracks()[0], set = t.getSettings?.() || {};
   if (set.noiseSuppression || set.echoCancellation) warn('Telefón nechal zapnuté potlačenie šumu. Obraz môže byť horší, skús iný zdroj zvuku.');
-  t.onended = () => { if (live) { stop(); warn('Mikrofón sa odpojil. Nahrávka do tej chvíle je uložená.'); } };
-  ctx.onstatechange = () => { if (live && ctx.state !== 'running') { ctx.resume(); warn('Zvuk sa prerušil. Nechaj appku otvorenú na obrazovke.'); } };
-  $('go').textContent = 'Zastaviť a uložiť'; $('go').classList.add('on'); $('man').hidden = false; $('st').textContent = 'Počúvam'; $('hint').hidden = false;
-  $('img').getContext('2d').clearRect(0, 0, W, H); wake(); navigator.storage?.persist?.(); spectrum(an); listDevs();
+  t.onended = () => { const was = live; if (was) stop(); closeMic(); if (was) warn('Mikrofón sa odpojil. Nahrávka do tej chvíle je uložená.'); };
+  ctx.onstatechange = () => { if (mic?.ctx === ctx && ctx.state !== 'running') { ctx.resume(); warn('Zvuk sa prerušil. Nechaj appku otvorenú na obrazovke.'); } };
+  listDevs(); return true;
 }
-function stop() {
+export function closeMic() { const m = mic; if (!m) return; mic = null; m.st.getTracks().forEach(t => t.stop()); m.ctx.close(); }
+export async function start() {
+  if (live || !await openMic() || live) return !!live;
+  const { ctx, tap, an } = mic, id = Date.now();
+  const w = session('Prelet', m => {
+    if (m.type === 'stopped') { hook?.(m); toast(m.count ? `Uložené obrázky: ${m.count}` : 'Nahrávka je v archíve, obraz sa nenašiel.'); return; }
+    screen(m);
+  }, true, id);
+  w.postMessage({ cmd: 'start', rate: ctx.sampleRate, opt: opt() });
+  tap.port.onmessage = e => w.postMessage({ cmd: 'pcm', x: e.data }, [e.data.buffer]);
+  live = { ctx, w, tap, id, t: Date.now() };
+  $('go').textContent = 'Zastaviť a uložiť'; $('go').classList.add('on'); $('man').hidden = false; $('st').textContent = 'Počúvam'; $('hint').hidden = false;
+  $('img').getContext('2d').clearRect(0, 0, W, H); wake(); navigator.storage?.persist?.(); spectrum(an); return true;
+}
+export function stop() {
   const l = live; if (!l) return; live = null;
-  l.tap.port.onmessage = null; l.st.getTracks().forEach(t => t.stop()); l.ctx.close(); l.w.postMessage({ cmd: 'stop' }); lock?.release?.(); lock = null;
+  l.tap.port.onmessage = null; closeMic(); l.w.postMessage({ cmd: 'stop' }); lock?.release?.(); lock = null;
   $('go').textContent = 'Začať počúvať'; $('go').classList.remove('on'); $('man').hidden = true; $('st').textContent = 'Vypnuté'; qual(0);
 }
-function warn(s) { $('warn').textContent = s; $('warn').hidden = !s; }
+let lastWarn = '';
+export const warning = () => lastWarn;
+function warn(s) { lastWarn = s; $('warn').textContent = s; $('warn').hidden = !s; return false; }
 async function listDevs() {
   if (devs) return; devs = true; const s = $('dev');
   for (const d of await navigator.mediaDevices.enumerateDevices()) if (d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default') { const o = new Option(d.label || 'Mikrofón', d.deviceId); s.add(o); }
@@ -177,7 +195,7 @@ export function initRx() {
   $('smooth').value = opt().smooth; $('smooth').onchange = e => { cfg.set('smooth', +e.target.value); live?.w.postMessage({ cmd: 'opt', opt: opt() }); };
   $('dev').onchange = e => { cfg.set('dev', e.target.value); if (live) toast('Platí od ďalšieho spustenia.'); };
   $('demo').onclick = demo; $('play').onclick = play; $('file').onchange = e => { file(e.target.files[0]); e.target.value = ''; };
-  document.addEventListener('visibilitychange', () => { if (live && !document.hidden) { wake(); live.ctx.resume(); } });
+  document.addEventListener('visibilitychange', () => { if (mic && !document.hidden) { wake(); mic.ctx.resume(); } });
   for (const k of ['d-s', 'd-x', 'd-k']) $(k).oninput = redraw;
   $('d-c').onclick = () => { ed.par = -ed.par; redraw(); };
   $('d-save').onclick = async () => { const p = params(); await db.put('images', { ...ed.i, ...p, png: await shot() }); $('dlg').close(); renderArchive(); };

@@ -1,0 +1,184 @@
+import { $, toast, cfg, save, stamp } from './app.js';
+import { now } from './pass.js';
+import * as db from './db.js';
+const W = 320, H = 240;
+let live = null, lock = null, devs = false;
+const opt = () => ({ smooth: cfg.get('smooth', 1) });
+const paint = (c, rgba) => c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba), W, H), 0, 0);
+const png = rgba => new Promise(r => { const c = document.createElement('canvas'); c.width = W; c.height = H; paint(c, rgba); c.toBlob(r, 'image/png'); });
+const mmss = s => `${s / 60 | 0}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const nice = ms => new Date(ms).toLocaleString('sk', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+// Spoločná obsluha workera: ukladá zvuk a obrázky, zvyšok odovzdá obrazovke
+function session(name, on, keep = true, sid = Date.now(), started = now()) {
+  const w = new Worker('worker.js', { type: 'module' }), s = { id: sid, name, started, fs: 12000, len: 0 };
+  let chain = Promise.resolve(); const job = f => chain = chain.then(f).catch(() => toast('Ukladanie zlyhalo. Je v telefóne voľné miesto?'));
+  w.onerror = () => { toast('Dekodér sa nepodarilo spustiť.'); on({ type: 'fail' }); };
+  w.onmessage = ({ data: m }) => {
+    if (m.type === 'ready') s.fs = m.fs;
+    if (m.type === 'chunk' && keep) { s.len += m.pcm.length; const c = { ...s }; job(async () => { await db.put('chunks', m.pcm, [s.id, m.n]); await db.put('sessions', c); }); }
+    if (m.type === 'done' && m.lines >= 16) { const { rgba, t0, T, lines, parity, q } = m; s.count = (s.count || 0) + 1;
+      job(async () => db.put('images', { id: `${s.id}-${Math.round(t0 * 10)}`, sid: s.id, time: s.started + t0 * 1000, fs: s.fs, t0, T, lines, parity, q, smooth: opt().smooth, png: await png(rgba) })); }
+    if (m.type === 'stopped') { job(() => on({ ...m, count: s.count || 0, sid: s.id })); w.terminate(); return; }
+    on(m);
+  };
+  return w;
+}
+
+function screen(m) {
+  if (m.type === 'start') { $('hint').hidden = true; $('st').textContent = 'Kreslím'; }
+  if (m.type === 'line') { paint($('img'), m.rgba); $('hint').hidden = true; $('st').textContent = `Kreslím ${Math.round(m.lines / 2.4)} %`; qual(m.q); }
+  if (m.type === 'drop') $('st').textContent = 'Čakám na signál';
+  if (m.type === 'done') { paint($('img'), m.rgba); $('st').textContent = m.lines >= 16 ? 'Uložené v archíve' : 'Čakám na signál'; }
+  if (m.type === 'q') { qual(m.q); if (!m.busy && /^(Čakám|Kreslím)/.test($('st').textContent)) $('st').textContent = 'Počúvam'; }
+}
+function qual(q) { const p = Math.round(Math.max(0, Math.min(1, (q - 0.1) / 0.75)) * 100); $('qb').style.width = p + '%'; $('qn').textContent = p + ' %'; }
+
+async function wake() { try { lock = await navigator.wakeLock?.request('screen'); } catch { } }
+async function start() {
+  if (!navigator.mediaDevices?.getUserMedia) return warn('Mikrofón funguje len na adrese s https://.');
+  let st; const id = cfg.get('dev', '');
+  const c = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
+  try { st = await navigator.mediaDevices.getUserMedia({ audio: id ? { ...c, deviceId: { exact: id } } : c }); }
+  catch (e) {
+    if (e.name === 'OverconstrainedError' && id) { cfg.set('dev', ''); return start(); }
+    return warn(e.name === 'NotAllowedError' ? 'Mikrofón je zakázaný. Povoľ ho v nastaveniach stránky (ikona vedľa adresy).' : 'Mikrofón sa nepodarilo zapnúť.');
+  }
+  const ctx = new AudioContext();
+  try { await ctx.audioWorklet.addModule('worklet.js'); } catch { st.getTracks().forEach(t => t.stop()); ctx.close(); return warn('Tento prehliadač nevie spracovať zvuk. Skús Chrome.'); }
+  const src = ctx.createMediaStreamSource(st), tap = new AudioWorkletNode(ctx, 'tap'), an = ctx.createAnalyser(), g = ctx.createGain();
+  g.gain.value = 0; an.fftSize = 4096; an.smoothingTimeConstant = 0.3; src.connect(tap); src.connect(an); tap.connect(g).connect(ctx.destination);
+  const w = session('Prelet', m => {
+    if (m.type === 'stopped') { toast(m.count ? `Uložené obrázky: ${m.count}` : 'Nahrávka je v archíve, obraz sa nenašiel.'); return; }
+    screen(m);
+  });
+  w.postMessage({ cmd: 'start', rate: ctx.sampleRate, opt: opt() });
+  tap.port.onmessage = e => w.postMessage({ cmd: 'pcm', x: e.data }, [e.data.buffer]);
+  live = { st, ctx, w, tap, t: Date.now() };
+  ctx.resume(); warn('');
+  const t = st.getAudioTracks()[0], set = t.getSettings?.() || {};
+  if (set.noiseSuppression || set.echoCancellation) warn('Telefón nechal zapnuté potlačenie šumu. Obraz môže byť horší, skús iný zdroj zvuku.');
+  t.onended = () => { if (live) { stop(); warn('Mikrofón sa odpojil. Nahrávka do tej chvíle je uložená.'); } };
+  ctx.onstatechange = () => { if (live && ctx.state !== 'running') { ctx.resume(); warn('Zvuk sa prerušil. Nechaj appku otvorenú na obrazovke.'); } };
+  $('go').textContent = 'Zastaviť a uložiť'; $('go').classList.add('on'); $('man').hidden = false; $('st').textContent = 'Počúvam'; $('hint').hidden = false;
+  $('img').getContext('2d').clearRect(0, 0, W, H); wake(); navigator.storage?.persist?.(); spectrum(an); listDevs();
+}
+function stop() {
+  const l = live; if (!l) return; live = null;
+  l.tap.port.onmessage = null; l.st.getTracks().forEach(t => t.stop()); l.ctx.close(); l.w.postMessage({ cmd: 'stop' }); lock?.release?.(); lock = null;
+  $('go').textContent = 'Začať počúvať'; $('go').classList.remove('on'); $('man').hidden = true; $('st').textContent = 'Vypnuté'; qual(0);
+}
+function warn(s) { $('warn').textContent = s; $('warn').hidden = !s; }
+async function listDevs() {
+  if (devs) return; devs = true; const s = $('dev');
+  for (const d of await navigator.mediaDevices.enumerateDevices()) if (d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default') { const o = new Option(d.label || 'Mikrofón', d.deviceId); s.add(o); }
+  s.value = cfg.get('dev', ''); if (s.selectedIndex < 0) s.value = '';
+}
+// Vodopád 1000–2500 Hz so značkami synchronizácie a čiernej a bielej
+function spectrum(an) {
+  const c = $('spec'), x = c.getContext('2d'), f = new Uint8Array(an.frequencyBinCount), hz = an.context.sampleRate / an.fftSize, top = 20; let last = 0;
+  const px = v => (v - 1000) / 1500 * c.width;
+  x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.font = '14px system-ui'; x.textAlign = 'center';
+  const row = x.createImageData(c.width, 2);
+  const loop = t => {
+    if (!live) return; requestAnimationFrame(loop); if (t - last < 60) return; last = t;
+    an.getByteFrequencyData(f); x.drawImage(c, 0, top, c.width, c.height - top - 2, 0, top + 2, c.width, c.height - top - 2);
+    for (let i = 0; i < c.width; i++) { const v = Math.max(0, f[Math.round((1000 + i / c.width * 1500) / hz)] - 60) * 1.35; for (const r of [0, c.width]) { const o = (i + r) * 4; row.data[o] = v * 1.5; row.data[o + 1] = v * 0.9; row.data[o + 2] = v * 0.5; row.data[o + 3] = 255; } }
+    x.putImageData(row, 0, top); x.fillStyle = '#15110f'; x.fillRect(0, 0, c.width, top);
+    for (const [v, s] of [[1200, 'sync'], [1500, 'čierna'], [2300, 'biela']]) { x.fillStyle = '#b9a596'; x.fillText(s, px(v), 14); }
+  };
+  requestAnimationFrame(loop);
+}
+
+async function testSignal(rate, snr) { const e = await import('./encoder.js'); return e.addNoise(e.encode(e.testImage(), rate, { lead: 1.5, tail: 1.5, ppm: 150 }), snr, rate); }
+async function demo() {
+  if (live) return toast('Najprv zastav počúvanie.');
+  $('demo').disabled = true; $('hint').hidden = true; $('st').textContent = 'Pripravujem'; scrollTo(0, 0);
+  const x = await testSignal(48000, 8), w = session('Skúška', m => { screen(m); if (m.type === 'stopped') $('demo').disabled = false; }, true);
+  w.postMessage({ cmd: 'start', rate: 48000, opt: opt() });
+  for (let i = 0; i < x.length; i += 24000) { w.postMessage({ cmd: 'pcm', x: x.slice(i, i + 24000) }); await new Promise(r => setTimeout(r, 60)); }
+  w.postMessage({ cmd: 'stop' });
+}
+let player = null;
+async function play() {
+  if (player) { player.close(); player = null; $('play').textContent = 'Prehrať nahlas'; return; }
+  const c = player = new AudioContext(), x = await testSignal(c.sampleRate, 25), b = c.createBuffer(1, x.length, c.sampleRate); b.copyToChannel(x, 0);
+  const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(); $('play').textContent = 'Stíšiť'; s.onended = () => { if (player === c) play(); };
+}
+
+// ---------- archív ----------
+let urls = [];
+export async function renderArchive() {
+  const [im, ss] = await Promise.all([db.all('images'), db.all('sessions')]).catch(() => [[], []]);
+  urls.forEach(URL.revokeObjectURL); urls = []; im.sort((a, b) => b.time - a.time); ss.sort((a, b) => b.started - a.started);
+  const g = $('grid'), r = $('recs'); g.textContent = r.textContent = '';
+  for (const i of im) {
+    const b = document.createElement('button'), e = new Image(), u = URL.createObjectURL(i.png); urls.push(u); e.src = u; e.alt = 'Obrázok z ' + nice(i.time);
+    b.append(e, nice(i.time)); b.onclick = () => openImg(i); g.append(b);
+  }
+  if (!im.length) g.innerHTML = '<p class="empty">Zatiaľ nič. Prijaté obrázky sa uložia samy.</p>';
+  for (const s of ss) {
+    const d = document.createElement('div'); d.className = 'rec'; const p = document.createElement('p'); p.textContent = `${s.name} ${nice(s.started)}, ${mmss(s.len / s.fs)}`;
+    const row = document.createElement('div'); row.className = 'row';
+    for (const [t, f] of [['Dekódovať znova', () => again(s)], ['Stiahnuť WAV', async () => save(wav(await db.audio(s.id), s.fs), `ISS ${stamp(s.started)}.wav`)], ['Zmazať', e => sure(e.target, async () => { await db.delAudio(s.id); await db.del('sessions', s.id); renderArchive(); })]]) { const b = document.createElement('button'); b.textContent = t; b.onclick = f; row.append(b); }
+    d.append(p, row); r.append(d);
+  }
+  if (!ss.length) r.innerHTML = '<p class="empty">Každé počúvanie sa nahrá, aby sa dalo dekódovať znova.</p>';
+}
+function sure(b, f) { if (b.dataset.s) return f(); b.dataset.s = 1; const t = b.textContent; b.textContent = 'Naozaj zmazať?'; setTimeout(() => { b.textContent = t; delete b.dataset.s; }, 3000); }
+function wav(p, fs) {
+  const h = new DataView(new ArrayBuffer(44)), s = (o, t) => [...t].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0))); fs = Math.round(fs);
+  s(0, 'RIFF'); h.setUint32(4, 36 + p.length * 2, true); s(8, 'WAVEfmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true); h.setUint32(24, fs, true); h.setUint32(28, fs * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); s(36, 'data'); h.setUint32(40, p.length * 2, true);
+  return new Blob([h, p], { type: 'audio/wav' });
+}
+const prog = m => { if (m.type === 'progress') $('fst').textContent = `Dekódujem ${Math.round(m.p * 100)} %`; if (m.type === 'stopped') { $('fst').textContent = m.count ? `Nájdené obrázky: ${m.count}` : 'Obraz Robot36 sa v nahrávke nenašiel.'; renderArchive(); } };
+async function again(s) {
+  const p = await db.audio(s.id), x = new Float32Array(p.length); for (let i = 0; i < x.length; i++) x[i] = p[i] / 32767;
+  $('fst').textContent = 'Dekódujem'; $('fst').scrollIntoView({ block: 'center' });
+  session(s.name, prog, false, s.id, s.started).postMessage({ cmd: 'file', x, rate: s.fs, opt: opt(), nosave: true }, [x.buffer]);
+}
+async function file(f) {
+  if (!f) return; $('fst').textContent = 'Čítam súbor';
+  try {
+    const c = new OfflineAudioContext(1, 1, 48000), b = await c.decodeAudioData(await f.arrayBuffer()), x = b.getChannelData(0).slice();
+    for (let k = 1; k < b.numberOfChannels; k++) { const y = b.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] += y[i]; }
+    session(f.name.replace(/\.\w+$/, ''), prog, true, Date.now(), f.lastModified || Date.now()).postMessage({ cmd: 'file', x, rate: b.sampleRate, opt: opt() }, [x.buffer]);
+  } catch { $('fst').textContent = 'Tento súbor sa nedá prečítať ako zvuk.'; }
+}
+
+// ---------- úprava obrázka ----------
+let ed = null;
+async function openImg(i) {
+  const c = $('big'), x = c.getContext('2d'), bm = await createImageBitmap(i.png); x.drawImage(bm, 0, 0);
+  $('d-info').textContent = `${nice(i.time)}, ${i.lines} z 240 riadkov, kvalita ${Math.round(Math.max(0, Math.min(1, (i.q - 0.1) / 0.75)) * 100)} %`;
+  $('d-edit').hidden = $('d-save').hidden = true; $('dlg').showModal(); ed = { i, png: i.png };
+  const s = await db.get('sessions', i.sid); if (!s || ed?.i !== i) return;
+  const ch = Math.floor(Math.max(0, i.t0 - 2) / 5), pcm = await db.audio(i.sid, Math.max(0, ch - 1), Math.floor((i.t0 + 40) / 5) + 1); if (!pcm.length || ed?.i !== i) return;
+  const first = await db.audio(i.sid, 0, 0), w = new Worker('worker.js', { type: 'module' });
+  ed = { i, w, off: Math.max(0, ch - 1) * first.length / i.fs, par: i.parity, png: i.png };
+  w.onmessage = async ({ data: m }) => { if (m.type !== 'view') return; paint(c, m.rgba); if (ed?.w === w) ed.rgba = m.rgba; };
+  w.postMessage({ cmd: 'load', pcm, fs: i.fs }, [pcm.buffer]);
+  $('d-s').value = i.smooth; $('d-x').value = 0; $('d-k').value = 0; $('d-edit').hidden = $('d-save').hidden = false; 
+}
+function params() {
+  const { i } = ed, T = i.T + +$('d-k').value * 0.088 / W / 240, mid = i.t0 + 120 * i.T;
+  return { t0: mid - 120 * T - +$('d-x').value * 0.088 / W, T, lines: i.lines, smooth: +$('d-s').value, parity: ed.par };
+}
+const redraw = () => { if (!ed?.w) return; const p = params(); ed.w.postMessage({ cmd: 'render', ...p, t0: p.t0 - ed.off }); };
+const shot = () => ed.rgba ? png(ed.rgba) : ed.png;
+
+export function initRx() {
+  $('go').onclick = () => live ? stop() : start();
+  $('man').onclick = () => { live?.w.postMessage({ cmd: 'manual' }); };
+  $('smooth').value = opt().smooth; $('smooth').onchange = e => { cfg.set('smooth', +e.target.value); live?.w.postMessage({ cmd: 'opt', opt: opt() }); };
+  $('dev').onchange = e => { cfg.set('dev', e.target.value); if (live) toast('Platí od ďalšieho spustenia.'); };
+  $('demo').onclick = demo; $('play').onclick = play; $('file').onchange = e => { file(e.target.files[0]); e.target.value = ''; };
+  document.addEventListener('visibilitychange', () => { if (live && !document.hidden) { wake(); live.ctx.resume(); } });
+  for (const k of ['d-s', 'd-x', 'd-k']) $(k).oninput = redraw;
+  $('d-c').onclick = () => { ed.par = -ed.par; redraw(); };
+  $('d-save').onclick = async () => { const p = params(); await db.put('images', { ...ed.i, ...p, png: await shot() }); $('dlg').close(); renderArchive(); };
+  $('d-dl').onclick = async () => save(await shot(), `ISS SSTV ${stamp(ed.i.time)}.png`);
+  $('d-share').onclick = async () => { const f = new File([await shot()], `ISS SSTV ${stamp(ed.i.time)}.png`, { type: 'image/png' }); if (navigator.canShare?.({ files: [f] })) navigator.share({ files: [f] }).catch(() => { }); else save(f, f.name); };
+  $('d-del').onclick = e => sure(e.target, async () => { await db.del('images', ed.i.id); $('dlg').close(); renderArchive(); });
+  $('d-x0').onclick = () => $('dlg').close(); $('dlg').onclose = () => { ed?.w?.terminate(); ed = null; };
+}

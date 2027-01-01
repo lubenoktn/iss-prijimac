@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<title>ISS prijímač</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#15110f">
+<meta name="description" content="Prelety ISS, smer antény, kanál podľa Dopplera a dekódovanie SSTV obrázkov.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<section id="p-pass">
+  <p id="event" class="event"></p>
+  <div class="next"><span id="nx-label">Počítam prelety…</span><strong id="nx-time">–</strong><span id="nx-sub"></span></div>
+  <div id="tune" class="tune" hidden><span>Nalaď</span><b id="tn-f"></b><span id="tn-n"></span></div>
+  <canvas id="radar" role="img" aria-label="Radar oblohy s dráhou preletu"></canvas>
+  <p id="aim" class="aim" hidden></p>
+  <button id="compass" class="wide">Zapnúť kompas</button>
+  <dl class="nums"><div><dt>Smer</dt><dd id="n-az">–</dd></div><div><dt>Výška nad obzorom</dt><dd id="n-el">–</dd></div><div><dt>Vzdialenosť</dt><dd id="n-d">–</dd></div><div><dt>Frekvencia</dt><dd id="n-f">–</dd></div></dl>
+  <div id="sel"></div>
+  <h2>Prelety počuteľné rádiom</h2>
+  <div id="list"></div>
+  <details id="setup"><summary>Poloha a dráha</summary>
+    <p id="loc"></p>
+    <button id="gps">Použiť moju polohu</button>
+    <p id="tle"></p>
+    <button id="tle-get">Obnoviť dráhu ISS</button>
+    <label>Magnetická odchýlka (°)<input id="decl" type="number" step="0.5" inputmode="decimal"></label>
+    <label>Ukázať prelety s maximom aspoň<select id="minmax"><option value="10">10°</option><option value="20">20°</option><option value="40">40°</option></select></label>
+    <label>Vložiť TLE ručne<textarea id="tle-in" rows="3" placeholder="1 25544U …&#10;2 25544 …"></textarea></label>
+    <button id="tle-set">Použiť vložené TLE</button>
+  </details>
+</section>
+
+<section id="p-rx" hidden>
+  <div class="guide" id="guide"></div>
+  <div class="screen"><canvas id="img" width="320" height="240"></canvas><p id="hint">Obraz sa začne kresliť sám, len čo zachytím signál.</p></div>
+  <div class="q"><span id="st">Vypnuté</span><div class="bar"><i id="qb"></i></div><span id="qn"></span></div>
+  <canvas id="spec" width="480" height="96" role="img" aria-label="Spektrum zvuku 1000 až 2500 Hz"></canvas>
+  <button id="go" class="wide main">Začať počúvať</button>
+  <button id="man" class="wide" hidden>Kresliť hneď, aj bez začiatku</button>
+  <p id="warn" class="warn" hidden></p>
+  <label>Vyhladenie šumu<select id="smooth"><option value="0">Ostré</option><option value="1">Stredné</option><option value="2">Silné</option></select></label>
+  <label>Zdroj zvuku<select id="dev"><option value="">Predvolený mikrofón</option></select></label>
+  <details><summary>Vyskúšať bez ISS</summary>
+    <p>Skúšobný obraz prejde dekodérom aj so šumom. Signál si môžeš aj prehrať nahlas a prijať ho druhým telefónom.</p>
+    <button id="demo">Dekódovať skúšobný signál</button> <button id="play">Prehrať nahlas</button>
+  </details>
+  <details><summary>Ako nastaviť stanicu</summary>
+    <ul><li>FM, šírka 25 kHz (Wide), squelch 0, bez CTCSS a šetrenia batérie.</li><li>Telefón mikrofónom tesne k reproduktoru, hlasitosť stredná. Spektrum nesmie byť celé biele.</li><li>Po prelete zastav počúvanie. Nahrávka ostane v archíve a dá sa dekódovať znova.</li></ul>
+  </details>
+</section>
+
+<section id="p-arc" hidden>
+  <h1>Archív</h1>
+  <div id="grid"></div>
+  <h2>Nahrávky</h2>
+  <div id="recs"></div>
+  <label class="file">Dekódovať zvukový súbor<input id="file" type="file" accept="audio/*,.wav"></label>
+  <p id="fst" role="status"></p>
+</section>
+</main>
+
+<nav><button data-p="pass" aria-current="page">Prelet</button><button data-p="rx">Príjem</button><button data-p="arc">Archív</button></nav>
+
+<dialog id="dlg">
+  <canvas id="big" width="320" height="240"></canvas>
+  <p id="d-info"></p>
+  <div id="d-edit">
+    <label>Vyhladenie<select id="d-s"><option value="0">Ostré</option><option value="1">Stredné</option><option value="2">Silné</option></select></label>
+    <label>Posun do strán<input id="d-x" type="range" min="-160" max="160" step="1"></label>
+    <label>Skosenie<input id="d-k" type="range" min="-60" max="60" step="0.5"></label>
+    <button id="d-c">Prehodiť farby</button>
+  </div>
+  <div class="row"><button id="d-save" class="main">Uložiť úpravy</button><button id="d-share">Zdieľať</button><button id="d-dl">Stiahnuť</button><button id="d-del">Zmazať</button><button id="d-x0">Zavrieť</button></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script>if(location.protocol==='file:')document.querySelector('main').innerHTML='<h1>Appku treba otvoriť cez web</h1><p>Otvorená priamo z disku nefunguje. Použi adresu s https://, alebo v tomto priečinku spusti <b>python -m http.server 8000</b> a otvor <b>http://localhost:8000</b>.</p>'</script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

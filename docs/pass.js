@@ -1,0 +1,175 @@
+import { Orbit, SEED, CHANNELS, parseTLE, aim, turn, rose } from './orbit.js';
+import { $, toast, cfg, save, two, stamp } from './app.js';
+
+// Posledná známa séria vysielania (ariss.org). Po skončení appka odkáže na aktuálny rozvrh.
+const EVENT = { from: Date.UTC(2026, 11, 31, 9, 45), to: Date.UTC(2027, 0, 8, 16, 30) };
+const shiftT = (() => { const t = new URLSearchParams(location.search).get('t'); return t ? Date.parse(t) - Date.now() : 0; })();
+export const now = () => Date.now() + shiftT;
+const khz = c => CHANNELS[c].toFixed(3).replace('.', ',');
+const hm = ms => { const d = new Date(ms); return two(d.getHours()) + ':' + two(d.getMinutes()); };
+const hms = ms => hm(ms) + ':' + two(new Date(ms).getSeconds());
+const left = ms => { let s = Math.max(0, Math.round(ms / 1000)); const h = s / 3600 | 0; s %= 3600; return (h ? h + ':' + two(s / 60 | 0) : (s / 60 | 0)) + ':' + two(s % 60); };
+const deg = v => Math.round(v) + '°';
+let orb, list = [], sel = null, head = null, lastCh = -1, loc, tle, on0 = null;
+
+function rebuild() {
+  orb = new Orbit(tle.l, loc); sel = null;
+  list = orb.passes(now(), 5, 5, cfg.get('minmax', 10));
+  $('loc').textContent = `${loc.name || 'Moja poloha'}: ${loc.lat.toFixed(3)}° s. š., ${loc.lon.toFixed(3)}° v. d.`;
+  const age = (now() - orb.epoch) / 864e5;
+  $('tle').textContent = `Údaje o dráhe sú z ${new Date(orb.epoch).toLocaleDateString('sk')}.` + (age > 5 ? ' Sú staré, obnov ich cez internet, inak časy nebudú presné.' : '');
+  renderList();
+}
+function renderList() {
+  const box = $('list'); box.textContent = ''; let day = '';
+  for (const p of list) {
+    const d = new Date(p.start).toLocaleDateString('sk', { weekday: 'long', day: 'numeric', month: 'numeric' });
+    if (d !== day) { const h = document.createElement('p'); h.className = 'day'; h.textContent = day = d; box.append(h); }
+    const b = document.createElement('button'); b.className = 'pass' + (p.max >= 40 ? ' good' : ''); b.setAttribute('aria-pressed', p === sel);
+    const t = document.createElement('b'), m = document.createElement('span'), x = document.createElement('span'), s = document.createElement('small');
+    t.textContent = hm(p.start); m.textContent = `${rose(p.track[0].az)} → ${rose(p.track[60].az)}`;
+    x.className = 'mx'; x.textContent = deg(p.max);
+    s.textContent = `${Math.round((p.end - p.start) / 6e4)} min, ${p.max >= 40 ? 'vysoko, silný signál' : p.max >= 20 ? 'stredne vysoko' : 'nízko nad obzorom'}${p.eye ? ', vidno aj okom' : ''}`;
+    b.append(t, m, x, s); b.onclick = () => { sel = sel === p ? null : p; renderList(); renderSel(); draw(); if (sel) $('radar').scrollIntoView({ block: 'center' }); };
+    box.append(b);
+  }
+  if (!list.length) box.textContent = 'V najbližších 5 dňoch nič. Skús znížiť minimálnu výšku alebo obnoviť dráhu.';
+  renderSel();
+}
+const cur = () => sel || list.find(p => p.end > now());
+function renderSel() {
+  const p = cur(), box = $('sel'); box.textContent = ''; if (!p) return;
+  const h = document.createElement('h2'); h.textContent = `Ladenie na prelet o ${hm(p.start)}`;
+  const g = document.createElement('div'); g.className = 'sw';
+  for (const s of [{ ms: p.start, ch: p.first }, ...p.switches]) { const a = document.createElement('span'), b = document.createElement('b'); a.textContent = hms(s.ms); b.textContent = khz(s.ch) + ' MHz'; g.append(a, b); }
+  const c = document.createElement('button'); c.textContent = 'Pridať do kalendára'; c.onclick = () => ics(p);
+  box.append(h, g, c);
+}
+function ics(p) {
+  const z = ms => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, '');
+  const ch = [{ ms: p.start, ch: p.first }, ...p.switches].map(s => `${hms(s.ms)} ${khz(s.ch)}`).join('\\n');
+  const t = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//iss-prijimac//SK', 'BEGIN:VEVENT', `UID:iss-${p.start}@iss-prijimac`, `DTSTAMP:${z(Date.now())}`, `DTSTART:${z(p.start)}`, `DTEND:${z(p.end)}`,
+    `SUMMARY:ISS ${deg(p.max)}\\, ${rose(p.track[0].az)} → ${rose(p.track[60].az)}`, `DESCRIPTION:${ch.replace(/,/g, '\\,')}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:ISS', 'TRIGGER:-PT15M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
+  save(new Blob([t.join('\r\n') + '\r\n'], { type: 'text/calendar' }), `ISS ${stamp(p.start)}.ics`);
+}
+
+function tick() {
+  const t = now();
+  if (list.length && list[0].end < t) { list.shift(); if (sel && sel.end < t) sel = null; renderList(); }
+  const p = list[0], s = orb.at(t); if (!s) return;
+  const live = p && p.start <= t;
+  const g = $('guide'); g.className = 'guide' + (live ? ' live' : '');
+  const set = (a, b, c, d) => { g.innerHTML = '<span><b></b><i></i></span><span><b></b><i></i></span>'; [a, b, c, d].forEach((v, i) => g.querySelectorAll('b,i')[i].textContent = v); };
+  $('tune').hidden = !live;
+  if (live) {
+    const ch = orb.channel(t), n = p.switches.find(x => x.ms > t && x.ch !== ch);
+    const next = n ? `o ${left(n.ms - t)} prepni na ${khz(n.ch)}` : `koniec preletu o ${left(p.end - t)}`;
+    $('nx-label').textContent = 'ISS je nad obzorom'; $('nx-time').textContent = deg(s.el);
+    $('nx-sub').textContent = `${t < p.peak ? 'stúpa, najvyššie' : 'klesá, bola'} ${deg(p.max)} · zapadne o ${left(p.end - t)}`;
+    $('tn-f').textContent = khz(ch); $('tn-n').textContent = next;
+    set(khz(ch), next, `${rose(s.az)} ${deg(s.az)}`, `výška ${deg(s.el)}`);
+    if (lastCh >= 0 && ch !== lastCh) for (const e of [$('tune'), g]) { e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 2200); }
+    lastCh = ch;
+  } else {
+    lastCh = -1;
+    if (p) {
+      $('nx-label').textContent = 'Ďalší prelet o'; $('nx-time').textContent = left(p.start - t);
+      $('nx-sub').textContent = `${hm(p.start)} · vyjde ${rose(p.track[0].az)} · najvyššie ${deg(p.max)}`;
+      set(left(p.start - t), 'do preletu', khz(p.first), `naladiť o ${hm(p.start)}`);
+    } else { $('nx-time').textContent = '–'; set('–', '', '', ''); }
+  }
+  $('n-az').textContent = `${rose(s.az)} ${deg(s.az)}`; $('n-el').textContent = s.el < 0 ? `${deg(-s.el)} pod ním` : deg(s.el);
+  $('n-d').textContent = Math.round(s.range).toLocaleString('sk') + ' km'; $('n-f').textContent = s.freq.toFixed(4).replace('.', ',');
+  if ($('p-pass').hidden) return;
+  if (head) {                                         // smer k ISS, pred preletom k miestu, kde vyjde
+    const q = live && !sel ? s : cur()?.track[0], a = $('aim'); a.hidden = !q;
+    if (q) {
+      const dx = turn(q.az - head.az), dy = q.el - head.el, hit = Math.hypot(dx * Math.cos(q.el * Math.PI / 180), dy) < 12;
+      a.className = 'aim' + (hit ? ' hit' : '');
+      a.textContent = hit ? 'Mieriš správne' : [Math.abs(dx) > 8 ? `${dx > 0 ? 'doprava' : 'doľava'} ${deg(Math.abs(dx))}` : '', Math.abs(dy) > 8 ? `${dy > 0 ? 'vyššie' : 'nižšie'} ${deg(Math.abs(dy))}` : ''].filter(Boolean).join(', ') || 'Ešte kúsok';
+    }
+  }
+  draw(s);
+}
+
+function draw(s = orb.at(now())) {
+  const c = $('radar'), w = c.clientWidth; if (!w || !s) return;
+  const k = devicePixelRatio || 1; if (c.width !== Math.round(w * k)) c.width = c.height = Math.round(w * k);
+  const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, w, w);
+  const m = w / 2, r = m - 24, rot = head ? head.az : 0;
+  const pt = (az, el, e = 0) => { const a = (az - rot) * Math.PI / 180, d = (90 - el) / 90 * r + e; return [m + Math.sin(a) * d, m - Math.cos(a) * d]; };
+  x.fillStyle = '#221b17'; x.beginPath(); x.arc(m, m, r, 0, 7); x.fill();
+  x.strokeStyle = '#4b3c33'; x.lineWidth = 1;
+  for (const e of [0, 30, 60]) { x.beginPath(); x.arc(m, m, (90 - e) / 90 * r, 0, 7); x.stroke(); }
+  for (let a = 0; a < 180; a += 45) { x.beginPath(); x.moveTo(...pt(a, 0)); x.lineTo(...pt(a + 180, 0)); x.stroke(); }
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '600 16px system-ui';
+  ['S', 'V', 'J', 'Z'].forEach((t, i) => { x.fillStyle = i ? '#b9a596' : '#ff7f3f'; x.fillText(t, ...pt(i * 90, 0, 13)); });
+  const p = cur();
+  if (p) {
+    x.strokeStyle = '#ff7f3f'; x.lineWidth = 4; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath();
+    p.track.forEach((q, i) => i ? x.lineTo(...pt(q.az, q.el)) : x.moveTo(...pt(q.az, q.el))); x.stroke();
+    const [ax, ay] = pt(p.track[60].az, p.track[60].el), [bx, by] = pt(p.track[57].az, p.track[57].el), an = Math.atan2(ay - by, ax - bx);
+    x.fillStyle = '#ff7f3f'; x.beginPath(); x.moveTo(ax + 10 * Math.cos(an), ay + 10 * Math.sin(an)); for (const d of [2.5, -2.5]) x.lineTo(ax + 9 * Math.cos(an + d), ay + 9 * Math.sin(an + d)); x.fill();
+    x.font = '600 13px system-ui';
+    for (const q of p.switches) {                     // body, kde sa prepína kanál
+      const i = Math.min(59, Math.max(0, Math.round((q.ms - p.start) / (p.end - p.start) * 60))), a = p.track[i], [u, v] = pt(a.az, a.el);
+      const b = p.track[i + 1], [u2, v2] = pt(b.az, b.el), l = Math.hypot(u2 - u, v2 - v) || 1;
+      let nx = -(v2 - v) / l, ny = (u2 - u) / l; if ((nx * (u - m) + ny * (v - m) < 0) !== (a.el < 20)) { nx = -nx; ny = -ny; }
+      x.fillStyle = '#f6ece2'; x.beginPath(); x.arc(u, v, 4, 0, 7); x.fill(); x.fillText(CHANNELS[q.ch].toFixed(3).slice(4), u + nx * 18, v + ny * 18);
+    }
+  }
+  if (head) {
+    const [u, v] = pt(head.az, Math.max(0, head.el)); x.strokeStyle = '#63d2bd'; x.lineWidth = 3;
+    x.beginPath(); x.arc(u, v, 16, 0, 7); x.moveTo(u - 24, v); x.lineTo(u + 24, v); x.moveTo(u, v - 24); x.lineTo(u, v + 24); x.stroke();
+  }
+  if (s.el > 0) { const [u, v] = pt(s.az, s.el); x.fillStyle = '#fff'; x.strokeStyle = '#ff7f3f'; x.lineWidth = 4; x.beginPath(); x.arc(u, v, 9, 0, 7); x.fill(); x.stroke(); }
+}
+
+async function compass() {
+  if (head) return;
+  try { await window.DeviceOrientationEvent?.requestPermission?.(); } catch { }
+  let v = null;
+  const on = e => {
+    if (e.alpha == null || (e.type === 'deviceorientation' && e.webkitCompassHeading == null)) return;
+    const al = e.webkitCompassHeading != null ? 360 - e.webkitCompassHeading : e.alpha, q = aim(al, e.beta);
+    const a = (q.az + cfg.get('decl', 5.5)) * Math.PI / 180, l = q.el * Math.PI / 180, n = [Math.sin(a) * Math.cos(l), Math.cos(a) * Math.cos(l), Math.sin(l)];
+    v = v ? v.map((x, i) => x * 0.8 + n[i] * 0.2) : n;
+    head = { az: (Math.atan2(v[0], v[1]) * 180 / Math.PI + 360) % 360, el: Math.atan2(v[2], Math.hypot(v[0], v[1])) * 180 / Math.PI };
+  };
+  if (on0) { removeEventListener('deviceorientationabsolute', on0); removeEventListener('deviceorientation', on0); } on0 = on;
+  addEventListener('deviceorientationabsolute', on); addEventListener('deviceorientation', on);
+  $('compass').textContent = 'Hľadám kompas…';
+  setTimeout(() => { $('compass').textContent = head ? 'Mier hornou hranou telefónu' : 'Kompas nie je dostupný. Skúsiť znova'; $('compass').disabled = !!head; if (head) toast('Ak smer nesedí, zakrúž telefónom v tvare osmičky, ďalej od stanice.'); }, 1500);
+}
+
+async function fetchTLE(force) {
+  const last = cfg.get('tleTry', 0); if (!force && Date.now() - last < 6 * 36e5) return;
+  cfg.set('tleTry', Date.now());
+  const src = [
+    ['https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE', r => r.text()],
+    ['https://tle.ivanstanojevic.me/api/tle/25544', r => r.json().then(j => j.line1 + '\n' + j.line2)],
+    ['https://api.wheretheiss.at/v1/satellites/25544/tles', r => r.json().then(j => j.line1 + '\n' + j.line2)]];
+  for (const [u, f] of src) try {
+    const r = await fetch(u, { signal: AbortSignal.timeout(9000) }); if (!r.ok) continue;
+    const l = parseTLE(await f(r)); if (!l) continue;
+    if (new Orbit(l, loc).epoch >= orb.epoch) { tle = { l }; cfg.set('tle', tle); rebuild(); }
+    return force && toast('Dráha ISS je aktuálna.');
+  } catch { }
+  if (force) toast('Dráhu sa nepodarilo stiahnuť. Platí posledná uložená.');
+}
+
+export function initPass() {
+  loc = cfg.get('loc', { lat: 48.894, lon: 18.04, alt: 210, name: 'Trenčín' });
+  tle = cfg.get('tle', { l: SEED });
+  if (new Orbit(SEED, loc).epoch > new Orbit(tle.l, loc).epoch) tle = { l: SEED };
+  const e = $('event'), t = now(), a = document.createElement('a'); a.href = 'https://www.ariss.org/upcoming-sstv-events.html'; a.target = '_blank'; a.rel = 'noopener';
+  if (t > EVENT.from && t < EVENT.to) { e.textContent = `ISS vysiela obrázky do ${new Date(EVENT.to).toLocaleString('sk', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}. `; a.textContent = 'Rozvrh ARISS'; }
+  else { e.textContent = 'Séria obrázkov, o ktorej viem, sa skončila. '; a.textContent = 'Kedy bude ďalšia'; }
+  e.append(a);
+  $('decl').value = cfg.get('decl', 5.5); $('decl').onchange = e => cfg.set('decl', +e.target.value || 0);
+  $('minmax').value = cfg.get('minmax', 10); $('minmax').onchange = e => { cfg.set('minmax', +e.target.value); rebuild(); };
+  $('compass').onclick = compass; $('tle-get').onclick = () => fetchTLE(true);
+  $('tle-set').onclick = () => { const l = parseTLE($('tle-in').value); if (!l) return toast('Toto nie je platné TLE pre ISS.'); tle = { l }; cfg.set('tle', tle); rebuild(); toast('TLE je uložené.'); };
+  $('gps').onclick = () => navigator.geolocation?.getCurrentPosition(p => { loc = { lat: p.coords.latitude, lon: p.coords.longitude, alt: p.coords.altitude || 200 }; cfg.set('loc', loc); rebuild(); toast('Poloha je uložená.'); }, () => toast('Polohu sa nepodarilo zistiť.'), { timeout: 15000 });
+  rebuild(); tick(); setInterval(tick, 250); addEventListener('resize', () => draw()); fetchTLE(false);
+}

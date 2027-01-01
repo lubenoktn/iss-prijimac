@@ -1,4 +1,4 @@
-import { Orbit, SEED, CHANNELS, parseTLE, aim, turn, rose } from './orbit.js';
+import { Orbit, SEED, CHANNELS, parseTLE, facing, turn, rose } from './orbit.js';
 import { $, toast, cfg, save, two, stamp } from './app.js';
 
 // Posledná známa séria vysielania (ariss.org). Po skončení appka odkáže na aktuálny rozvrh.
@@ -83,7 +83,7 @@ function tick() {
   if ($('p-pass').hidden) return;
   if (head) {                                         // smer k ISS, pred preletom k miestu, kde vyjde
     const q = live && !sel ? s : cur()?.track[0], a = $('aim'); a.hidden = !q;
-    if (q) { const g = guide(q); a.className = 'aim' + (g.hit ? ' hit' : ''); a.textContent = g.hit ? 'Mieriš správne' : g.t.join(', ') || 'Ešte kúsok'; }
+    if (q) { const g = guide(q); a.className = 'aim' + (g.hit ? ' hit' : ''); a.textContent = `${g.t}, výška ${deg(q.el)}`; }
   }
   draw(s);
 }
@@ -114,19 +114,18 @@ export function draw(s = orb.at(now()), c = $('radar'), pass = null) {
       x.fillStyle = '#f6ece2'; x.beginPath(); x.arc(u, v, 4, 0, 7); x.fill(); x.fillText(CHANNELS[q.ch].toFixed(3).slice(4), u + nx * 18, v + ny * 18);
     }
   }
-  if (head) {
-    const [u, v] = pt(head.az, Math.max(0, head.el)); x.strokeStyle = '#63d2bd'; x.lineWidth = 3;
-    const g = small ? 0.6 : 1; x.beginPath(); x.arc(u, v, 16 * g, 0, 7); x.moveTo(u - 24 * g, v); x.lineTo(u + 24 * g, v); x.moveTo(u, v - 24 * g); x.lineTo(u, v + 24 * g); x.stroke();
+  if (head) {                                         // hore je smer, ktorým stojíš
+    x.strokeStyle = x.fillStyle = '#63d2bd'; x.lineWidth = 3; x.setLineDash([2, 7]); x.beginPath(); x.moveTo(m, m); x.lineTo(m, m - r); x.stroke(); x.setLineDash([]);
+    x.beginPath(); x.moveTo(m, m - r - 4); x.lineTo(m - 9, m - r + 12); x.lineTo(m + 9, m - r + 12); x.fill();
   }
   if (s.el > 0) { const [u, v] = pt(s.az, s.el); x.fillStyle = '#fff'; x.strokeStyle = '#ff7f3f'; x.lineWidth = 4; x.beginPath(); x.arc(u, v, 9, 0, 7); x.fill(); x.stroke(); }
 }
 
-// Pokyn, kam otočiť telefón, aby mieril na q. Bez kompasu null.
+// Pokyn, kam sa otočiť, aby si stál čelom k q. Výšku telefón nemeria, tú má anténa. Bez kompasu null.
 export function guide(q) {
   if (!head) return null;
-  const dx = turn(q.az - head.az), dy = q.el - head.el;
-  return { hit: Math.hypot(dx * Math.cos(q.el * Math.PI / 180), dy) < 12,
-    t: [Math.abs(dx) > 8 ? `${dx > 0 ? 'doprava' : 'doľava'} ${deg(Math.abs(dx))}` : '', Math.abs(dy) > 8 ? `${dy > 0 ? 'vyššie' : 'nižšie'} ${deg(Math.abs(dy))}` : ''].filter(Boolean) };
+  const dx = turn(q.az - head.az), hit = Math.abs(dx) < 10 || q.el > 80;
+  return { hit, t: hit ? (q.el > 80 ? 'nad hlavou' : 'smer sedí') : `${dx > 0 ? 'doprava' : 'doľava'} ${deg(Math.abs(dx))}` };
 }
 export const orbit = () => orb;
 export const target = () => cur();
@@ -140,15 +139,15 @@ export async function compass() {
   let v = null;
   const on = e => {
     if (e.alpha == null || (e.type === 'deviceorientation' && e.webkitCompassHeading == null)) return;
-    const al = e.webkitCompassHeading != null ? 360 - e.webkitCompassHeading : e.alpha, q = aim(al, e.beta);
-    const a = (q.az + cfg.get('decl', 5.5)) * Math.PI / 180, l = q.el * Math.PI / 180, n = [Math.sin(a) * Math.cos(l), Math.cos(a) * Math.cos(l), Math.sin(l)];
-    v = v ? v.map((x, i) => x * 0.8 + n[i] * 0.2) : n;
-    head = { az: (Math.atan2(v[0], v[1]) * 180 / Math.PI + 360) % 360, el: Math.atan2(v[2], Math.hypot(v[0], v[1])) * 180 / Math.PI };
+    const h = e.webkitCompassHeading, c = h != null ? [Math.sin(h * Math.PI / 180), Math.cos(h * Math.PI / 180)] : facing(e.alpha, e.beta, e.gamma), l = Math.hypot(...c);
+    if (l < 0.3) return;                              // obrazovkou k zemi sa smer nedá určiť, platí posledný
+    v = v ? v.map((x, i) => x * 0.85 + c[i] / l * 0.15) : c.map(x => x / l);
+    head = { az: (Math.atan2(v[0], v[1]) * 180 / Math.PI + cfg.get('decl', 5.5) + 360) % 360 };
   };
   if (on0) { removeEventListener('deviceorientationabsolute', on0); removeEventListener('deviceorientation', on0); } on0 = on;
   addEventListener('deviceorientationabsolute', on); addEventListener('deviceorientation', on);
   $('compass').textContent = 'Hľadám kompas…';
-  setTimeout(() => { $('compass').textContent = head ? 'Mier hornou hranou telefónu' : 'Kompas nie je dostupný. Skúsiť znova'; $('compass').disabled = !!head; if (head) toast('Ak smer nesedí, zakrúž telefónom v tvare osmičky, ďalej od stanice.'); }, 1500);
+  setTimeout(() => { $('compass').textContent = head ? 'Kompas beží, hore je smer pred tebou' : 'Kompas nie je dostupný. Skúsiť znova'; $('compass').disabled = !!head; if (head) toast('Ak smer nesedí, zakrúž telefónom v tvare osmičky. Magnet v reproduktore stanice kompas ruší, daj ho aspoň 30 cm ďalej.'); }, 1500);
 }
 
 async function fetchTLE(force) {

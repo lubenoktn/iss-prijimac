@@ -86,11 +86,15 @@ export class Orbit {
   }
 }
 
-// Kam ukazuje horná hrana telefónu (uhly z DeviceOrientation), azimut od magnetického severu
-export function aim(alpha, beta) {
-  const a = alpha * R, b = beta * R;
-  let az = Math.atan2(-Math.sin(a) * Math.cos(b), Math.cos(a) * Math.cos(b)) / R;
-  return { az: (az + 360) % 360, el: Math.asin(Math.sin(b)) / R };
+// Vodorovný smer, ktorým je telefón otočený, od magnetického severu. Naležato ho určuje
+// horná hrana, kolmo zadná strana; súčet oboch je stabilný v každej polohe medzi tým.
+// Vráti vektor [východ, sever]; krátky znamená, že smer sa práve nedá určiť.
+export function facing(alpha, beta, gamma) {
+  const a = alpha * R, b = beta * R, g = gamma * R, S = Math.sin, K = Math.cos;
+  const back = [-(K(a) * S(g) + K(g) * S(a) * S(b)), -(S(a) * S(g) - K(a) * K(g) * S(b))];
+  const top = K(b) * K(g) > 0 ? [-K(b) * S(a), K(a) * K(b)] : [0, 0];
+  const w = Math.abs(S(b));                           // naležato zadná strana smer neurčuje
+  return [back[0] * w + top[0], back[1] * w + top[1]];
 }
 export const turn = d => ((d % 360) + 540) % 360 - 180;
 const ROSE = ['S', 'SSV', 'SV', 'VSV', 'V', 'VJV', 'JV', 'JJV', 'J', 'JJZ', 'JZ', 'ZJZ', 'Z', 'ZSZ', 'SZ', 'SSZ'];

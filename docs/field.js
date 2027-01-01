@@ -40,7 +40,7 @@ function pre(t, from) {
   const rows = [
     !l ? [0, 'Mikrofón nepočúva', warning() || 'Povoľ mikrofón'] : peak > 0.98 ? [0, 'Zvuk je príliš hlasný', 'Stíš stanicu alebo ju trochu oddiaľ'] : loud < -50 ? [0, 'Nepočujem šum stanice', 'Zapni stanicu, squelch 0, mikrofón k reproduktoru'] : [1, 'Mikrofón počúva', 'Šum zo stanice je dosť hlasný'],
     age < 4 ? [1, 'Dráha ISS je čerstvá', 'Časy sedia na sekundy'] : [0, 'Dráha ISS je stará', `Má ${Math.round(age)} dní, obnov ju cez internet`],
-    guide({ az: 0, el: 0 }) ? [1, 'Kompas beží', 'Ukáže, kam otočiť telefón'] : [0, 'Kompas je vypnutý', 'Nemusí byť, smer ukáže radar', compass, 'Zapnúť']];
+    guide({ az: 0, el: 0 }) ? [1, 'Kompas beží', 'Ukáže, kam sa otočiť'] : [0, 'Kompas je vypnutý', 'Nemusí byť, smer ukáže radar', compass, 'Zapnúť']];
   if (far) rows.push([1, 'Máš ešte čas', 'Appku môžeš zavrieť a zapnúť znova 5 minút vopred']);
   const key = JSON.stringify(rows), ul = $('f-chk'); if (ul.dataset.k === key) return; ul.dataset.k = key; ul.textContent = '';
   for (const [ok, a, b, f, n] of rows) {
@@ -63,9 +63,8 @@ function liveView(t, r) {
   if (lastCh >= 0 && ch !== lastCh) { $('f-tune').classList.add('flash'); setTimeout(() => $('f-tune').classList.remove('flash'), 2200); }
   lastCh = ch;
   const q = t < P.start ? P.track[0] : t > P.end ? P.track[60] : s, g = guide(q);
-  const num = [`mier na ${rose(q.az)}`, `výška ${deg(q.el)}`];
-  [$('f-a1').textContent, $('f-a2').textContent] = !g ? num : g.hit ? ['Mieriš', 'správne'] : [g.t[0] || 'Ešte kúsok', g.t[1] || ''];
-  $('f-a3').textContent = g ? `${rose(q.az)} ${deg(q.az)}, výška ${deg(q.el)}` : `azimut ${deg(q.az)}`;
+  $('f-a1').textContent = g ? g.t : `mier na ${rose(q.az)}`; $('f-a2').textContent = `výška ${deg(q.el)}`;
+  $('f-a3').textContent = `${g ? rose(q.az) + ', ' : ''}azimut ${deg(q.az)}`;
   $('f-rec').textContent = r ? `Nahrávam ${left(Date.now() - r.t)}, po prelete sa zastavím sám` : warning() || 'Spúšťam nahrávanie';
   $('f-rec').parentNode.classList.toggle('off', !r);
   draw(s, $('f-radar'), P);

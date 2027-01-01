@@ -174,11 +174,11 @@ export class Analyzer {
     const S = (o, T) => {
       let s = 0;
       for (let k = from; k < lines; k++) s += this.sync(tm + o + (k - mid) * T);
-      const e = (T / LINE - 1) / 1.2e-3;
+      const e = (T / LINE - 1) / 3e-3;                 // mierne uprednostní bežnú odchýlku
       return s / n - 0.02 * e * e;
     };
     let b = { s: -1, o: 0, T: T0 };
-    const eMax = Math.min(1.5e-3, 0.02 / (n * LINE)), dE = Math.max(0.002 / (n * LINE), 2e-5);
+    const eMax = Math.min(3e-3, n < 40 ? 0.012 / (n * LINE) : 1), dE = Math.max(0.002 / (n * LINE), 2e-5);
     for (let e = -eMax; e <= eMax + 1e-9; e += dE)
       for (let o = -range; o <= range; o += 0.001) {
         const s = S(o, LINE * (1 + e));
@@ -192,23 +192,64 @@ export class Analyzer {
         }
     return { t0: tm + b.o - mid * b.T, T: b.T, score: b.s };
   }
+  // Posuny jednotlivých riadkov voči mriežke (Viterbi). Telefón občas vynechá alebo
+  // vloží kúsok zvuku; obraz by sa od toho miesta posunul. Skok musí potvrdiť viac riadkov.
+  track(t0, T, lines) {
+    const d = 0.0005, R = 300, M = 2 * R + 1, out = new Float32Array(lines);
+    if (lines < 12) return out;
+    const JUMP = 1.1, STEP = 0.16, FAR = 0.0015, back = new Int16Array(lines * M);
+    let p = new Float32Array(M), c = new Float32Array(M), q = new Float32Array(M);
+    let f = new Int16Array(M), g = new Int16Array(M);
+    for (let j = 0; j < M; j++) p[j] = -Math.abs(j - R) * STEP;
+    for (let k = 0; k < lines; k++) {
+      // posun o kúsok stojí STEP za krok, ľubovoľný skok JUMP a trochu za vzdialenosť
+      for (let j = 0; j < M; j++) { c[j] = p[j]; q[j] = p[j] - JUMP; f[j] = g[j] = j; }
+      for (let j = 1; j < M; j++) {
+        if (c[j - 1] - STEP > c[j]) { c[j] = c[j - 1] - STEP; f[j] = f[j - 1]; }
+        if (q[j - 1] - FAR > q[j]) { q[j] = q[j - 1] - FAR; g[j] = g[j - 1]; }
+      }
+      for (let j = M - 2; j >= 0; j--) {
+        if (c[j + 1] - STEP > c[j]) { c[j] = c[j + 1] - STEP; f[j] = f[j + 1]; }
+        if (q[j + 1] - FAR > q[j]) { q[j] = q[j + 1] - FAR; g[j] = g[j + 1]; }
+      }
+      for (let j = 0; j < M; j++) {
+        const far = q[j] > c[j], t = t0 + k * T + (j - R) * d;
+        back[k * M + j] = far ? g[j] : f[j];
+        // tón 1200 Hz má byť v okne, ale nie tesne pred ním a za ním: ostrejšie maximum
+        p[j] = (far ? q[j] : c[j]) + this.sync(t) - 0.35 * (this.tone(0, t - 0.004, 0.004) + this.tone(0, t + SYNC, 0.003));
+      }
+    }
+    let j = 0; for (let i = 1; i < M; i++) if (p[i] > p[j]) j = i;
+    for (let k = lines - 1; k >= 0; k--) { out[k] = (j - R) * d; j = back[k * M + j]; }
+    return out;
+  }
+  tracked(t0, T, off, a, b) {
+    let s = 0; for (let k = a; k < b; k++) s += this.sync(t0 + k * T + (off ? off[k] : 0));
+    return b > a ? s / (b - a) : 0;
+  }
   meanSync(t0, T, a, b) {
     let s = 0; for (let k = a; k < b; k++) s += this.sync(t0 + k * T);
     return b > a ? s / (b - a) : 0;
   }
 
-  // Ktorá zložka farby je v párnych riadkoch: 1 = normálne, -1 = prehodené
-  parity(t0, T, lines) {
-    let s = 0;
+  // Ktorá zložka farby je v riadku, podľa oddeľovača: 0 = ako má byť, 1 = prehodená.
+  // Ak vypadne celý riadok, poradie sa od toho miesta otočí; treba na to jasný dôkaz.
+  colors(t0, T, lines, off, known) {
+    const sw = new Uint8Array(lines), from = [new Uint8Array(lines), new Uint8Array(lines)], COST = 6;
+    let a = 0, b = known ? -COST : 0;
     for (let k = 0; k < lines; k++) {
-      const f = this.freq(t0 + k * T + SEP0 + SEPLEN / 2, 0.003);
-      if (f === f) s += (k & 1 ? 1 : -1) * Math.max(-400, Math.min(400, f - 1900)) * (0.05 + this.sync(t0 + k * T));
+      const o = t0 + k * T + (off ? off[k] : 0), f = this.freq(o + SEP0 + SEPLEN / 2, 0.003);
+      const e = f === f ? (k & 1 ? 1 : -1) * Math.max(-1, Math.min(1, (f - 1900) / 400)) * (0.05 + this.sync(o)) : 0;
+      const A = Math.max(a, b - COST), B = Math.max(b, a - COST);
+      from[0][k] = b - COST > a ? 1 : 0; from[1][k] = a - COST > b ? 0 : 1; a = A + e; b = B - e;
     }
-    return s >= 0 ? 1 : -1;
+    let c = b > a ? 1 : 0;
+    for (let k = lines - 1; k >= 0; k--) { sw[k] = c; c = from[c][k]; }
+    return sw;
   }
 
   // smooth: 0 ostré, 1 stredné, 2 silné. Vráti RGBA 320x240.
-  render(t0, T, lines, { smooth = 1, parity = 1 } = {}) {
+  render(t0, T, lines, { smooth = 1, parity = 1, off = null, sw = null } = {}) {
     const out = new Uint8ClampedArray(W * H * 4);
     for (let i = 3; i < out.length; i += 4) out[i] = 255;
     const wy = [1.5, 3, 5][smooth] * YLEN / W, wc = [3, 6, 12][smooth] * CLEN / W;
@@ -216,7 +257,7 @@ export class Analyzer {
     const Y = new Float32Array(W * H);
     const C = [new Float32Array(W * (H / 2 + 1)).fill(128), new Float32Array(W * (H / 2 + 1)).fill(128)];
     for (let y = 0; y < lines; y++) {
-      const l = t0 + y * T, c = C[(y & 1) ^ (parity < 0 ? 1 : 0)], r = (y >> 1) * W;
+      const l = t0 + y * T + (off ? off[y] : 0), c = C[(y & 1) ^ (parity < 0 ? 1 : 0) ^ (sw ? sw[y] : 0)], r = (y >> 1) * W;
       for (let x = 0; x < W; x++) {
         Y[y * W + x] = lv(this.freq(l + (Y0 + edge((x + 0.5) * YLEN / W, wy, YLEN)) * q, wy));
         const f = this.freq(l + (C0 + edge((x + 0.5) * CLEN / W, wc, CLEN)) * q, wc);
@@ -300,11 +341,11 @@ export class Receiver {
     if (n < m.next && n < H) return;
     m.lines = Math.max(m.lines, n); m.next = n + 7;
     this.solve(m);
-    const q = this.a.meanSync(m.t0, m.T, Math.max(0, n - 20), n);
+    const q = this.a.tracked(m.t0, m.T, m.off, Math.max(0, n - 20), n);
     m.sum = (m.sum || 0) + q; m.cnt = (m.cnt || 0) + 1;
     if (m.lines >= H) return this.finish();
     // Bez úvodného kódu nevieme, kde obraz končí: skončí, keď 8 s niet signálu
-    m.lost = q < 0.11 ? (m.lost || 0) + 1 : 0;
+    m.lost = q < 0.15 ? (m.lost || 0) + 1 : 0;
     if (m.how === 'grid' && m.lost >= 8) { m.lines = Math.max(1, m.lines - 56); return this.finish(); }
     this.emit({ type: 'line', id: m.id, lines: m.lines, q, rgba: this.draw(m) });
   }
@@ -313,18 +354,20 @@ export class Receiver {
     const f = this.a.fit(m.t0, m.T, m.lines, m.range);
     if (f.score > 0.1) {
       if (m.lines >= 24) m.range = 0.006;
-      m.t0 = f.t0; m.T = f.T; m.q = f.score;
+      m.t0 = f.t0; m.T = f.T;
     }
-    if (m.how !== 'vis') m.parity = this.a.parity(m.t0, m.T, m.lines);
+    m.off = this.a.track(m.t0, m.T, m.lines);
+    m.q = this.a.tracked(m.t0, m.T, m.off, 0, m.lines);
+    m.sw = this.a.colors(m.t0, m.T, m.lines, m.off, m.how === 'vis');
   }
-  draw(m) { return this.a.render(m.t0, m.T, m.lines, { smooth: this.opt.smooth, parity: m.parity }); }
+  draw(m) { return this.a.render(m.t0, m.T, m.lines, { smooth: this.opt.smooth, parity: m.parity, off: m.off, sw: m.sw }); }
   finish() {
     const m = this.img; if (!m) return;
     this.img = null; this.cand = null; this.noBefore = m.t0 + m.lines * m.T;
     this.tg = this.a.end + 3;
     if (m.lines < 8) return this.emit({ type: 'drop', id: m.id });
     this.solve(m);
-    this.emit({ type: 'done', id: m.id, lines: m.lines, q: m.q, t0: m.t0, T: m.T, parity: m.parity, how: m.how, rgba: this.draw(m) });
+    this.emit({ type: 'done', id: m.id, lines: m.lines, q: m.q, t0: m.t0, T: m.T, parity: m.parity, how: m.how, off: m.off, sw: m.sw, rgba: this.draw(m) });
   }
   quality() { const a = this.a; return this.img ? this.img.q : a.end > 4 ? a.grid(a.end - 0.03, 12).score : 0; }
 }

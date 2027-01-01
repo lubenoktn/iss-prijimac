@@ -17,8 +17,8 @@ function session(name, on, keep = true, sid = Date.now(), started = now()) {
   w.onmessage = ({ data: m }) => {
     if (m.type === 'ready') s.fs = m.fs;
     if (m.type === 'chunk' && keep) { s.len += m.pcm.length; const c = { ...s }; job(async () => { await db.put('chunks', m.pcm, [s.id, m.n]); await db.put('sessions', c); }); }
-    if (m.type === 'done' && m.lines >= 16) { const { rgba, t0, T, lines, parity, q } = m; s.count = (s.count || 0) + 1;
-      job(async () => db.put('images', { id: `${s.id}-${Math.round(t0 * 10)}`, sid: s.id, time: s.started + t0 * 1000, fs: s.fs, t0, T, lines, parity, q, smooth: opt().smooth, png: await png(rgba) })); }
+    if (m.type === 'done' && m.lines >= 16) { const { rgba, t0, T, lines, parity, q, off, sw } = m; s.count = (s.count || 0) + 1;
+      job(async () => db.put('images', { id: `${s.id}-${Math.round(t0 * 10)}`, sid: s.id, time: s.started + t0 * 1000, fs: s.fs, t0, T, lines, parity, q, off, sw, smooth: opt().smooth, png: await png(rgba) })); }
     if (m.type === 'stopped') { job(() => on({ ...m, count: s.count || 0, sid: s.id })); w.terminate(); return; }
     on(m);
   };
@@ -48,7 +48,7 @@ async function start() {
       NotReadableError: 'Mikrofón používa iná aplikácia, alebo ho blokuje systém. Zavri ju a skús znova.'
     }[e.name] || `Mikrofón sa nepodarilo zapnúť (${e.name}).`);
   }
-  const ctx = new AudioContext();
+  const ctx = new AudioContext({ latencyHint: 'playback' });  // väčšie zásobníky, menej výpadkov
   try { await ctx.audioWorklet.addModule('worklet.js'); } catch { st.getTracks().forEach(t => t.stop()); ctx.close(); return warn('Tento prehliadač nevie spracovať zvuk. Skús Chrome.'); }
   const src = ctx.createMediaStreamSource(st), tap = new AudioWorkletNode(ctx, 'tap'), an = ctx.createAnalyser(), g = ctx.createGain();
   g.gain.value = 0; an.fftSize = 4096; an.smoothingTimeConstant = 0.3; src.connect(tap); src.connect(an); tap.connect(g).connect(ctx.destination);
@@ -166,7 +166,7 @@ async function openImg(i) {
 }
 function params() {
   const { i } = ed, T = i.T + +$('d-k').value * 0.088 / W / 240, mid = i.t0 + 120 * i.T;
-  return { t0: mid - 120 * T - +$('d-x').value * 0.088 / W, T, lines: i.lines, smooth: +$('d-s').value, parity: ed.par };
+  return { t0: mid - 120 * T - +$('d-x').value * 0.088 / W, T, lines: i.lines, off: i.off, sw: i.sw, smooth: +$('d-s').value, parity: ed.par };
 }
 const redraw = () => { if (!ed?.w) return; const p = params(); ed.w.postMessage({ cmd: 'render', ...p, t0: p.t0 - ed.off }); };
 const shot = () => ed.rgba ? png(ed.rgba) : ed.png;

@@ -32,5 +32,5 @@ onmessage = ({ data: m }) => {
     const f = new Float32Array(m.pcm.length); for (let i = 0; i < f.length; i++) f[i] = m.pcm[i] / 32767;
     edit = new Analyzer(m.fs, f.length / m.fs + 1); edit.push(f); edit.push(new Float32Array(64));
   } else if (m.cmd === 'render' && edit)
-    emit({ type: 'view', rgba: edit.render(m.t0, m.T, m.lines, { smooth: m.smooth, parity: m.parity }) });
+    emit({ type: 'view', rgba: edit.render(m.t0, m.T, m.lines, { smooth: m.smooth, parity: m.parity, off: m.off, sw: m.sw }) });
 };

@@ -1,0 +1,20 @@
+// Podmienky skutočného telefónu: ozvena, odchýlka hodín, výpadky a vložené ticho
+import {Receiver,Decimator,W,H} from '../docs/decoder.js'; import {encode,testImage,addNoise} from '../docs/encoder.js'; import fs from 'fs';
+let seed=7;Math.random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+const src=testImage(),fsr=48000;
+const psnr=a=>{let e=0;for(let i=0;i<W*H*4;i++)if(i%4<3)e+=(a[i]-src[i])**2;return 10*Math.log10(65025/(e/(W*H*3)))};
+const echo=(x,g)=>{const o=new Float32Array(x.length),t=[[0,1],[.0031,g],[.0074,-g*.8],[.0127,g*.6],[.021,-g*.45],[.034,g*.3]];for(const[d,a]of t){const k=Math.round(d*fsr);for(let i=k;i<x.length;i++)o[i]+=a*x[i-k]}return o};
+const glitch=(x,every,len,ins)=>{const o=[];let n=0;for(let i=0;i<x.length;){const m=Math.round(every*fsr*(.6+.8*Math.random()));o.push(x.subarray(i,i+m));i+=m;if(ins)o.push(new Float32Array(len));else i+=len}const r=new Float32Array(o.reduce((s,c)=>s+c.length,0));for(const c of o){r.set(c,n);n+=c.length}return r};
+const run=(name,x)=>{const d=new Decimator(fsr),out=[],t=Date.now();const r=new Receiver(d.fs,m=>m.type==='done'&&out.push(m));for(let i=0;i<x.length;i+=4096)r.push(d.push(x.subarray(i,i+4096)));r.finish();
+ console.log(name.padEnd(20),out.map(m=>`${m.how} ppm=${((m.T/.15-1)*1e6).toFixed(0)} q=${m.q.toFixed(2)} psnr=${psnr(m.rgba).toFixed(1)}`).join(' | ')||'nič',Date.now()-t,'ms');
+ if(out[0]){const b=Buffer.alloc(W*H*3);for(let i=0;i<W*H;i++)for(let j=0;j<3;j++)b[i*3+j]=out[0].rgba[i*4+j];fs.writeFileSync(`/tmp/r_${name.replace(/\W/g,'_')}.ppm`,Buffer.concat([Buffer.from(`P6 ${W} ${H} 255\n`),b]))}};
+const S=(o={})=>encode(src,fsr,{lead:2,tail:2,...o});
+run('ppm1200',addNoise(S({ppm:1200}),20,fsr));
+run('ppm-2000',addNoise(S({ppm:-2000}),20,fsr));
+run('echo.3',addNoise(echo(S({ppm:150}),.3),25,fsr));
+run('echo.6',addNoise(echo(S({ppm:150}),.6),25,fsr));
+run('insert128/2s',addNoise(glitch(S(),2,128,true),20,fsr));
+run('insert480/3s',addNoise(glitch(S(),3,480,true),20,fsr));
+run('drop960/6s',addNoise(glitch(S(),6,960,false),20,fsr));
+run('drop2400/9s snr8',addNoise(glitch(S(),9,2400,false),8,fsr));
+run('echo.5+ppm1200',addNoise(echo(S({ppm:1200}),.5),20,fsr));

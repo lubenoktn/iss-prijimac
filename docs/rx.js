@@ -74,7 +74,7 @@ export async function start() {
   if (live || !await openMic() || live) return !!live;
   const { ctx, tap, an } = mic, id = Date.now();
   const w = session('Prelet', m => {
-    if (m.type === 'stopped') { hook?.(m); toast(m.count ? `Uložené obrázky: ${m.count}` : 'Nahrávka je v archíve, obraz sa nenašiel.'); return; }
+    if (m.type === 'stopped') { hook?.(m); if ($('field').hidden) toast(m.count ? `Uložené obrázky: ${m.count}` : 'Nahrávka je v archíve, obraz sa nenašiel.'); return; }
     screen(m);
   }, true, id);
   w.postMessage({ cmd: 'start', rate: ctx.sampleRate, opt: opt() });

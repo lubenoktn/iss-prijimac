@@ -99,3 +99,12 @@ export function facing(alpha, beta, gamma) {
 export const turn = d => ((d % 360) + 540) % 360 - 180;
 const ROSE = ['S', 'SSV', 'SV', 'VSV', 'V', 'VJV', 'JV', 'JJV', 'J', 'JJZ', 'JZ', 'ZJZ', 'Z', 'ZSZ', 'SZ', 'SSZ'];
 export const rose = az => ROSE[Math.round(az / 22.5) % 16];
+
+// Obyčajná reč namiesto stupňov
+const SIDE = ['sever', 'severovýchod', 'východ', 'juhovýchod', 'juh', 'juhozápad', 'západ', 'severozápad'];
+export const side = az => SIDE[Math.round(az / 45) % 8];                 // mier na juh
+export const from = az => (/^[sz]/.test(side(az)) ? 'zo ' : 'z ') + side(az) + 'u';   // z juhu, zo západu
+export const at = az => side(az) + (side(az) === 'juh' ? 'u' : 'e');     // vyjde na juhu, na západe
+export const high = el => el < 15 ? 'tesne nad obzor' : el < 35 ? 'nízko nad obzor' : el < 60 ? 'do polovice oblohy' : el < 78 ? 'skoro nad hlavu' : 'rovno nad hlavu';
+export const fists = el => { const n = Math.max(1, Math.round(el / 10)); return el > 75 ? 'takmer kolmo hore' : `${n} ${n === 1 ? 'päsť' : n < 5 ? 'päste' : 'pästí'} nad obzorom`; };
+export const grade = m => m >= 40 ? 'výborný' : m >= 20 ? 'dobrý' : 'slabý';

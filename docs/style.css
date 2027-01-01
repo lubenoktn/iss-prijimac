@@ -53,7 +53,12 @@ dialog{border:0;padding:14px 16px 24px;background:var(--bg);color:var(--ink);wid
 .prog{height:8px;border-radius:4px;background:#c95a22;overflow:hidden}.prog i{display:block;height:100%;background:#1d0d04;width:0}
 #f-img{flex:1 1 0;min-height:120px;width:100%;object-fit:contain;background:#000;border-radius:8px}
 #f-live .q{margin:0}
-.nav2{display:flex;gap:16px;align-items:center}#f-radar{width:min(46%,24dvh);aspect-ratio:1;flex:none}.nav2 b{display:block;font-size:clamp(22px,6.6vw,27px);line-height:1.2}.nav2 span{color:#d3c1b3}
+.nav2{display:flex;gap:16px;align-items:center}#f-radar{width:min(46%,24dvh);aspect-ratio:1;flex:none}.nav2 b{display:block;font-size:clamp(20px,5.7vw,24px);line-height:1.2}.nav2 span{color:#d3c1b3}
 .rec2{display:flex;gap:10px;align-items:center;color:#d3c1b3}.rec2 i{width:12px;height:12px;border-radius:50%;background:#ff5a4a;flex:none}.rec2.off i{background:#7d685b}
 #f-pics{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:15px;color:#d3c1b3}#f-pics img{display:block;width:100%;border-radius:8px;margin-bottom:4px}#f-pics div:first-child{grid-column:1/-1}
 #toast{z-index:9}
+
+#todo{display:grid;gap:8px;margin:16px 0}#todo p{margin:0;font-size:18px;line-height:1.4}#todo b{font-size:20px}#todo .big{font-size:24px;font-weight:800;line-height:1.25}#todo .step{display:grid;grid-template-columns:62px 1fr;gap:12px}
+.legend{font-size:15px;margin:4px 0 8px;text-align:center}#nums .nums{margin:8px 0}
+.howto{font-size:16px;color:#d3c1b3}
+.pass{grid-template-columns:62px 1fr auto}.pass .mx{font-size:17px}

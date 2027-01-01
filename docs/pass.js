@@ -1,4 +1,4 @@
-import { Orbit, SEED, CHANNELS, parseTLE, facing, turn, rose } from './orbit.js';
+import { Orbit, SEED, CHANNELS, parseTLE, facing, turn, rose, side, from, at, high, fists, grade } from './orbit.js';
 import { $, toast, cfg, save, two, stamp } from './app.js';
 
 // Posledná známa séria vysielania (ariss.org). Po skončení appka odkáže na aktuálny rozvrh.
@@ -27,9 +27,9 @@ function renderList() {
     if (d !== day) { const h = document.createElement('p'); h.className = 'day'; h.textContent = day = d; box.append(h); }
     const b = document.createElement('button'); b.className = 'pass' + (p.max >= 40 ? ' good' : ''); b.setAttribute('aria-pressed', p === sel);
     const t = document.createElement('b'), m = document.createElement('span'), x = document.createElement('span'), s = document.createElement('small');
-    t.textContent = hm(p.start); m.textContent = `${rose(p.track[0].az)} → ${rose(p.track[60].az)}`;
-    x.className = 'mx'; x.textContent = deg(p.max);
-    s.textContent = `${Math.round((p.end - p.start) / 6e4)} min, ${p.max >= 40 ? 'vysoko, silný signál' : p.max >= 20 ? 'stredne vysoko' : 'nízko nad obzorom'}${p.eye ? ', vidno aj okom' : ''}`;
+    t.textContent = hm(p.start); m.textContent = `${from(p.track[0].az)} na ${side(p.track[60].az)}`;
+    x.className = 'mx'; x.textContent = grade(p.max);
+    s.textContent = `${Math.round((p.end - p.start) / 6e4)} minút, vystúpi ${high(p.max)}${p.eye ? ', uvidíš ju aj okom' : ''}`;
     b.append(t, m, x, s); b.onclick = () => { sel = sel === p ? null : p; renderList(); renderSel(); draw(); if (sel) $('radar').scrollIntoView({ block: 'center' }); };
     box.append(b);
   }
@@ -39,7 +39,7 @@ function renderList() {
 const cur = () => sel || list.find(p => p.end > now());
 function renderSel() {
   const p = cur(), box = $('sel'); box.textContent = ''; if (!p) return;
-  const h = document.createElement('h2'); h.textContent = `Ladenie na prelet o ${hm(p.start)}`;
+  const h = document.createElement('h2'); h.textContent = `Kedy prepnúť kanál (prelet ${hm(p.start)})`;
   const g = document.createElement('div'); g.className = 'sw';
   for (const s of [{ ms: p.start, ch: p.first }, ...p.switches]) { const a = document.createElement('span'), b = document.createElement('b'); a.textContent = hms(s.ms); b.textContent = khz(s.ch) + ' MHz'; g.append(a, b); }
   const c = document.createElement('button'); c.textContent = 'Pridať do kalendára'; c.onclick = () => ics(p);
@@ -63,29 +63,51 @@ function tick() {
   $('tune').hidden = !live;
   if (live) {
     const ch = orb.channel(t), n = p.switches.find(x => x.ms > t && x.ch !== ch);
-    const next = n ? `o ${left(n.ms - t)} prepni na ${khz(n.ch)}` : `koniec preletu o ${left(p.end - t)}`;
-    $('nx-label').textContent = 'ISS je nad obzorom'; $('nx-time').textContent = deg(s.el);
-    $('nx-sub').textContent = `${t < p.peak ? 'stúpa, najvyššie' : 'klesá, bola'} ${deg(p.max)} · zapadne o ${left(p.end - t)}`;
+    const next = n ? `za ${left(n.ms - t)} prepni na ${khz(n.ch)}` : `koniec preletu za ${left(p.end - t)}`;
+    $('nx-label').textContent = 'ISS práve letí nad nami'; $('nx-time').textContent = left(p.end - t);
+    $('nx-sub').textContent = 'do konca preletu';
     $('tn-f').textContent = khz(ch); $('tn-n').textContent = next;
-    set(khz(ch), next, `${rose(s.az)} ${deg(s.az)}`, `výška ${deg(s.el)}`);
+    set(khz(ch), next, side(s.az), high(s.el));
     if (lastCh >= 0 && ch !== lastCh) for (const e of [$('tune'), g]) { e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 2200); }
     lastCh = ch;
   } else {
     lastCh = -1;
     if (p) {
-      $('nx-label').textContent = 'Ďalší prelet o'; $('nx-time').textContent = left(p.start - t);
-      $('nx-sub').textContent = `${hm(p.start)} · vyjde ${rose(p.track[0].az)} · najvyššie ${deg(p.max)}`;
+      $('nx-label').textContent = 'Do preletu ostáva'; $('nx-time').textContent = left(p.start - t);
+      $('nx-sub').textContent = `Začne o ${hm(p.start)} a bude ${grade(p.max)}.${best(p)}`;
       set(left(p.start - t), 'do preletu', khz(p.first), `naladiť o ${hm(p.start)}`);
     } else { $('nx-time').textContent = '–'; set('–', '', '', ''); }
   }
-  $('n-az').textContent = `${rose(s.az)} ${deg(s.az)}`; $('n-el').textContent = s.el < 0 ? `${deg(-s.el)} pod ním` : deg(s.el);
+  $('n-az').textContent = `${rose(s.az)} ${deg(s.az)}`; $('n-el').textContent = s.el < 0 ? 'je za obzorom' : deg(s.el);
   $('n-d').textContent = Math.round(s.range).toLocaleString('sk') + ' km'; $('n-f').textContent = s.freq.toFixed(4).replace('.', ',');
   if ($('p-pass').hidden) return;
+  todo(t, p, s, live);
   if (head) {                                         // smer k ISS, pred preletom k miestu, kde vyjde
     const q = live && !sel ? s : cur()?.track[0], a = $('aim'); a.hidden = !q;
-    if (q) { const g = guide(q); a.className = 'aim' + (g.hit ? ' hit' : ''); a.textContent = `${g.t}, výška ${deg(q.el)}`; }
+    if (q) { const g = guide(q); a.className = 'aim' + (g.hit ? ' hit' : ''); a.textContent = g.hit ? `${live && !sel ? 'Stojíš správne' : 'Tu vyjde ISS'}` : g.t + (live && !sel ? '' : ', tam vyjde'); }
   }
   draw(s);
+}
+
+const best = p => { const b = p.max < 40 && list.find(x => x.max >= 40); return b ? ` Najbližší výborný je o ${hm(b.start)}.` : ''; };
+// Čo mám teraz robiť: pár viet, bez stupňov
+let told = '';
+function todo(t, p, s, live) {
+  let rows;
+  if (!p) rows = [];
+  else if (live) rows = [['big', `Mier na ${side(s.az)}, ${high(s.el)}`], ['howto', `To je asi ${fists(s.el)} (päsť na natiahnutej ruke). Anténu pomaly veď za ISS na ${side(p.track[60].az)}.`]];
+  else {
+    const min = (p.start - t) / 6e4, a = p.track[0].az, k = p.track[60].az;
+    rows = [['big', min > 20 ? 'Teraz nerob nič' : min > 3 ? 'Choď von a priprav sa' : 'Priprav sa, už letí'],
+      ['howto', 'ISS je ešte za obzorom, nepočuť ju. Smery platia až počas preletu.'],
+      ['step', hm(p.start - 6e5), `Choď von, zapni stanicu a nalaď ${khz(p.first)}`],
+      ['step', hm(p.start), `Mier na ${side(a)}, ${high(5)}`],
+      ['step', hm(p.peak), `ISS je najvyššie, mier ${high(p.max)}`],
+      ['step', hm(p.end), `Koniec, ISS zapadne na ${at(k)}`]];
+  }
+  const key = JSON.stringify(rows); if (key === told) return; told = key;
+  const box = $('todo'); box.textContent = '';
+  for (const [c, x, y] of rows) { const e = document.createElement('p'); e.className = c; if (y) { const b = document.createElement('b'), d = document.createElement('span'); b.textContent = x; d.textContent = y; e.append(b, d); } else e.textContent = x; box.append(e); }
 }
 
 export function draw(s = orb.at(now()), c = $('radar'), pass = null) {
@@ -125,7 +147,7 @@ export function draw(s = orb.at(now()), c = $('radar'), pass = null) {
 export function guide(q) {
   if (!head) return null;
   const dx = turn(q.az - head.az), hit = Math.abs(dx) < 10 || q.el > 80;
-  return { hit, t: hit ? (q.el > 80 ? 'nad hlavou' : 'smer sedí') : `${dx > 0 ? 'doprava' : 'doľava'} ${deg(Math.abs(dx))}` };
+  return { hit, t: hit ? (q.el > 80 ? 'je nad hlavou' : 'smer sedí') : Math.abs(dx) > 140 ? 'otoč sa dozadu' : `${Math.abs(dx) < 35 ? 'kúsok ' : ''}${dx > 0 ? 'doprava' : 'doľava'}` };
 }
 export const orbit = () => orb;
 export const target = () => cur();

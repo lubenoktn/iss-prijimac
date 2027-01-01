@@ -1,7 +1,7 @@
 // Režim V teréne: čaká na prelet, sám nahráva a po prelete ukáže výsledok.
 import { $, show, toast } from './app.js';
 import { now, orbit, target, findPass, nextPass, draw, guide, compass, khz, hm, left, deg } from './pass.js';
-import { rose } from './orbit.js';
+import { side, at, high, fists, grade } from './orbit.js';
 import { onRx, recording, level, openMic, closeMic, start, stop, wake, warning } from './rx.js';
 import * as db from './db.js';
 
@@ -33,14 +33,14 @@ function tick() {
 
 function pre(t, from) {
   $('f-cd').textContent = left(from - t);
-  $('f-when').textContent = `Prelet ${hm(P.start)} až ${hm(P.end)}, vyjde na ${rose(P.track[0].az)}, najvyššie ${deg(P.max)}`;
+  $('f-when').textContent = `Prelet ${hm(P.start)} až ${hm(P.end)}, ISS vyjde na ${at(P.track[0].az)}. Prelet bude ${grade(P.max)}.`;
   $('f-first').textContent = khz(P.first);
   const l = level(); if (l) { loud = Math.max(l.db, loud - 0.5); peak = Math.max(l.peak, peak - 0.02); }
   const age = (t - orbit().epoch) / 864e5, far = from - t > 20 * 6e4;
   const rows = [
     !l ? [0, 'Mikrofón nepočúva', warning() || 'Povoľ mikrofón'] : peak > 0.98 ? [0, 'Zvuk je príliš hlasný', 'Stíš stanicu alebo ju trochu oddiaľ'] : loud < -50 ? [0, 'Nepočujem šum stanice', 'Zapni stanicu, squelch 0, mikrofón k reproduktoru'] : [1, 'Mikrofón počúva', 'Šum zo stanice je dosť hlasný'],
     age < 4 ? [1, 'Dráha ISS je čerstvá', 'Časy sedia na sekundy'] : [0, 'Dráha ISS je stará', `Má ${Math.round(age)} dní, obnov ju cez internet`],
-    guide({ az: 0, el: 0 }) ? [1, 'Kompas beží', 'Ukáže, kam sa otočiť'] : [0, 'Kompas je vypnutý', 'Nemusí byť, smer ukáže radar', compass, 'Zapnúť']];
+    guide({ az: 0, el: 0 }) ? [1, 'Kompas beží', 'Ukáže, kam sa otočiť'] : [0, 'Kompas je vypnutý', 'Nemusí byť, smer ti napíšem', compass, 'Zapnúť']];
   if (far) rows.push([1, 'Máš ešte čas', 'Appku môžeš zavrieť a zapnúť znova 5 minút vopred']);
   const key = JSON.stringify(rows), ul = $('f-chk'); if (ul.dataset.k === key) return; ul.dataset.k = key; ul.textContent = '';
   for (const [ok, a, b, f, n] of rows) {
@@ -56,15 +56,15 @@ function liveView(t, r) {
   const s = orbit().at(t); if (!s) return;
   const up = t >= P.start && t <= P.end, ch = t < P.start ? P.first : orbit().channel(Math.min(t, P.end));
   const k = P.switches.findIndex(x => x.ms > t && x.ch !== ch), n = P.switches[k], a = k > 0 ? P.switches[k - 1].ms : P.start;
-  $('f-top').textContent = t < P.start ? `ISS vyjde o ${left(P.start - t)}` : up ? `ISS zapadne o ${left(P.end - t)}` : 'ISS zapadla, dobieham';
+  $('f-top').textContent = t < P.start ? `ISS vyjde za ${left(P.start - t)}` : up ? `ISS zapadne za ${left(P.end - t)}` : 'ISS už zapadla, o chvíľu končím';
   $('f-ch').textContent = khz(ch);
-  $('f-n1').textContent = n ? `prepni o ${left(n.ms - t)}` : 'posledný kanál'; $('f-n2').textContent = n ? `na ${khz(n.ch)}` : '';
+  $('f-n1').textContent = n ? `prepni za ${left(n.ms - t)}` : 'posledný kanál'; $('f-n2').textContent = n ? `na ${khz(n.ch)}` : '';
   $('f-pg').style.width = n ? Math.max(0, Math.min(1, (t - a) / (n.ms - a))) * 100 + '%' : '100%';
   if (lastCh >= 0 && ch !== lastCh) { $('f-tune').classList.add('flash'); setTimeout(() => $('f-tune').classList.remove('flash'), 2200); }
   lastCh = ch;
   const q = t < P.start ? P.track[0] : t > P.end ? P.track[60] : s, g = guide(q);
-  $('f-a1').textContent = g ? g.t : `mier na ${rose(q.az)}`; $('f-a2').textContent = `výška ${deg(q.el)}`;
-  $('f-a3').textContent = `${g ? rose(q.az) + ', ' : ''}azimut ${deg(q.az)}`;
+  $('f-a1').textContent = g ? g.t : `Mier na ${side(q.az)}`; $('f-a2').textContent = high(q.el);
+  $('f-a3').textContent = `${g ? side(q.az) + ', ' : ''}asi ${fists(q.el)}`;
   $('f-rec').textContent = r ? `Nahrávam ${left(Date.now() - r.t)}, po prelete sa zastavím sám` : warning() || 'Spúšťam nahrávanie';
   $('f-rec').parentNode.classList.toggle('off', !r);
   draw(s, $('f-radar'), P);
@@ -91,7 +91,7 @@ async function summary() {
   $('f-sum2').textContent = sec ? `Nahrávka ${left(sec * 1000)} je v archíve` + (n ? '.' : ', dá sa dekódovať znova.') : 'Nahrávka sa nespustila. ' + warning();
   urls.forEach(URL.revokeObjectURL); urls = []; const box = $('f-pics'); box.textContent = '';
   for (const i of im.slice(0, 5)) { const d = document.createElement('div'), e = new Image(), u = URL.createObjectURL(i.png); urls.push(u); e.src = u; e.alt = 'Prijatý obrázok'; d.append(e, `${hm(i.time)}, ${i.lines > 230 ? 'celý' : 'neúplný'}, signál ${qual(i.q)} %`); box.append(d); }
-  const p = nextPass(now()); $('f-nx').textContent = p ? `Ďalší prelet o ${hm(p.start)}, najvyššie ${deg(p.max)}` : ''; $('f-again').hidden = !p;
+  const p = nextPass(now()); $('f-nx').textContent = p ? `Ďalší prelet o ${hm(p.start)}, bude ${grade(p.max)}` : ''; $('f-again').hidden = !p;
 }
 
 export function initField() {

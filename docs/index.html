@@ -17,13 +17,15 @@
   <p id="event" class="event"></p>
   <div class="next"><span id="nx-label">Počítam prelety…</span><strong id="nx-time">–</strong><span id="nx-sub"></span></div>
   <div id="tune" class="tune" hidden><span>Nalaď</span><b id="tn-f"></b><span id="tn-n"></span></div>
+  <div id="todo"></div>
   <button id="arm" class="wide main">Nahrať prelet automaticky</button>
   <canvas id="radar" role="img" aria-label="Radar oblohy s dráhou preletu"></canvas>
+  <p class="dim legend">Stred kruhu je nad tvojou hlavou, okraj je obzor. Oranžová čiara je cesta ISS.</p>
   <p id="aim" class="aim" hidden></p>
   <button id="compass" class="wide">Zapnúť kompas</button>
-  <dl class="nums"><div><dt>Smer</dt><dd id="n-az">–</dd></div><div><dt>Výška nad obzorom</dt><dd id="n-el">–</dd></div><div><dt>Vzdialenosť</dt><dd id="n-d">–</dd></div><div><dt>Frekvencia</dt><dd id="n-f">–</dd></div></dl>
+  <details id="nums"><summary>Presné čísla</summary><dl class="nums"><div><dt>Smer</dt><dd id="n-az">–</dd></div><div><dt>Výška nad obzorom</dt><dd id="n-el">–</dd></div><div><dt>Vzdialenosť</dt><dd id="n-d">–</dd></div><div><dt>Frekvencia</dt><dd id="n-f">–</dd></div></dl></details>
   <div id="sel"></div>
-  <h2>Prelety počuteľné rádiom</h2>
+  <h2>Kedy poletí ISS</h2>
   <div id="list"></div>
   <details id="setup"><summary>Poloha a dráha</summary>
     <p id="loc"></p>
@@ -70,7 +72,7 @@
 
 <div id="field" hidden>
   <section id="f-pre">
-    <p class="dim">Nahrávanie sa spustí samo o</p>
+    <p class="dim">Nahrávanie sa spustí samo za</p>
     <strong id="f-cd" class="huge">–</strong>
     <p id="f-when"></p>
     <div class="first"><span>Nalaď vopred<b id="f-first"></b></span><span>FM, 25 kHz<br>squelch 0</span></div>

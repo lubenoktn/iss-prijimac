@@ -42,7 +42,11 @@ async function start() {
   try { st = await navigator.mediaDevices.getUserMedia({ audio: id ? { ...c, deviceId: { exact: id } } : c }); }
   catch (e) {
     if (e.name === 'OverconstrainedError' && id) { cfg.set('dev', ''); return start(); }
-    return warn(e.name === 'NotAllowedError' ? 'Mikrofón je zakázaný. Povoľ ho v nastaveniach stránky (ikona vedľa adresy).' : 'Mikrofón sa nepodarilo zapnúť.');
+    return warn({
+      NotAllowedError: 'Mikrofón je zakázaný. Povoľ ho v nastaveniach stránky (ikona vedľa adresy) aj v nastaveniach systému.',
+      NotFoundError: 'Toto zariadenie nemá pripojený mikrofón. Pripoj ho, alebo otvor appku na telefóne.',
+      NotReadableError: 'Mikrofón používa iná aplikácia, alebo ho blokuje systém. Zavri ju a skús znova.'
+    }[e.name] || `Mikrofón sa nepodarilo zapnúť (${e.name}).`);
   }
   const ctx = new AudioContext();
   try { await ctx.audioWorklet.addModule('worklet.js'); } catch { st.getTracks().forEach(t => t.stop()); ctx.close(); return warn('Tento prehliadač nevie spracovať zvuk. Skús Chrome.'); }

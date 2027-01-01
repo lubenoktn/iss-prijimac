@@ -27,6 +27,7 @@ function tick() {
   if (phase !== 'live') return;
   if (t > to) return end();
   const r = recording();
+  if (r && !sids.includes(r.id)) sids.push(r.id);
   if (!r && Date.now() > retry) { retry = Date.now() + 5000; start().then(() => { const x = recording(); if (x && !sids.includes(x.id)) sids.push(x.id); }); }
   liveView(t, r);
 }

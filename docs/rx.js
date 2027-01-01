@@ -38,6 +38,14 @@ function screen(m) {
 function qual(q) { const p = Math.round(Math.max(0, Math.min(1, (q - 0.1) / 0.75)) * 100); $('qb').style.width = p + '%'; $('qn').textContent = p + ' %'; }
 
 export async function wake() { try { lock = await navigator.wakeLock?.request('screen'); } catch { } }
+// Stráži, či ide zvuk a či dekodér odpovedá. Ak nie, všetko spustí odznova; nahrávka ostane.
+async function watch() {
+  const l = live; if (!l) return; const t = Date.now();
+  if (t - l.heard > 2500) l.ctx.resume();
+  if (t - l.heard < 7000 && t - l.alive < 12000) return;
+  const dead = t - l.alive >= 12000; stop(dead); warn(''); if (await start()) { warn('Príjem sa zasekol, spustil som ho znova.'); hook?.({ type: 'restart' }); }
+}
+setInterval(watch, 1000);
 export function level() {                             // hlasitosť v dB a špička 0 až 1
   if (!mic) return null;
   const b = new Float32Array(mic.an.fftSize); mic.an.getFloatTimeDomainData(b);
@@ -75,17 +83,18 @@ export async function start() {
   const { ctx, tap, an } = mic, id = Date.now();
   const w = session('Prelet', m => {
     if (m.type === 'stopped') { hook?.(m); if ($('field').hidden) toast(m.count ? `Uložené obrázky: ${m.count}` : 'Nahrávka je v archíve, obraz sa nenašiel.'); return; }
+    if (live?.id === id) live.alive = Date.now();
     screen(m);
   }, true, id);
   w.postMessage({ cmd: 'start', rate: ctx.sampleRate, opt: opt() });
-  tap.port.onmessage = e => w.postMessage({ cmd: 'pcm', x: e.data }, [e.data.buffer]);
-  live = { ctx, w, tap, id, t: Date.now() };
+  tap.port.onmessage = e => { if (live) live.heard = Date.now(); w.postMessage({ cmd: 'pcm', x: e.data, at: Date.now() }, [e.data.buffer]); };
+  live = { ctx, w, tap, id, t: Date.now(), heard: Date.now(), alive: Date.now() };
   $('go').textContent = 'Zastaviť a uložiť'; $('go').classList.add('on'); $('man').hidden = false; $('st').textContent = 'Počúvam'; $('hint').hidden = false;
   $('img').getContext('2d').clearRect(0, 0, W, H); wake(); navigator.storage?.persist?.(); spectrum(an); return true;
 }
-export function stop() {
+export function stop(dead) {
   const l = live; if (!l) return; live = null;
-  l.tap.port.onmessage = null; closeMic(); l.w.postMessage({ cmd: 'stop' }); lock?.release?.(); lock = null;
+  l.tap.port.onmessage = null; closeMic(); if (dead) l.w.terminate(); else l.w.postMessage({ cmd: 'stop' }); lock?.release?.(); lock = null;
   $('go').textContent = 'Začať počúvať'; $('go').classList.remove('on'); $('man').hidden = true; $('st').textContent = 'Vypnuté'; qual(0);
 }
 let lastWarn = '';

@@ -20,7 +20,7 @@ function feed(x) {
 }
 onmessage = ({ data: m }) => {
   if (m.cmd === 'start') start(m.rate, m.opt);
-  else if (m.cmd === 'pcm') { feed(m.x); if (++cnt % 6 === 0) send({ type: 'q', q: rx.quality(), busy: !!rx.img }); }
+  else if (m.cmd === 'pcm') { rx.opt.behind = m.at ? Date.now() - m.at > 1200 : false; feed(m.x); if (++cnt % 6 === 0) send({ type: 'q', q: rx.quality(), busy: !!rx.img }); }
   else if (m.cmd === 'opt') Object.assign(rx.opt, m.opt);
   else if (m.cmd === 'manual') rx.manual();
   else if (m.cmd === 'stop') { rx.finish(); flush(); send({ type: 'stopped' }); }

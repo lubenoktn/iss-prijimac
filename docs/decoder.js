@@ -338,15 +338,16 @@ export class Receiver {
   }
   grow(now) {
     const m = this.img, n = Math.min(H, Math.floor((now - m.t0) / m.T));
-    if (n < m.next && n < H) return;
-    m.lines = Math.max(m.lines, n); m.next = n + 7;
-    this.solve(m);
+    if (n < H && (n < m.next || this.opt.behind)) return;  // telefón nestíha: kresli redšie, nič sa nestratí
+    m.lines = Math.max(m.lines, n); m.next = n + (n > 100 ? 12 : 7);
+    this.solve(m); this.trimStart(m);
     const q = this.a.tracked(m.t0, m.T, m.off, Math.max(0, n - 20), n);
     m.sum = (m.sum || 0) + q; m.cnt = (m.cnt || 0) + 1;
     if (m.lines >= H) return this.finish();
-    // Bez úvodného kódu nevieme, kde obraz končí: skončí, keď 8 s niet signálu
-    m.lost = q < 0.15 ? (m.lost || 0) + 1 : 0;
-    if (m.how === 'grid' && m.lost >= 8) { m.lines = Math.max(1, m.lines - 56); return this.finish(); }
+    // Výpadok obraz nekončí: riadky bežia ďalej a po návrate signálu sa kreslí na správnom
+    // mieste. Predčasne skončí len falošný štart, v ktorom poriadny signál nikdy nebol.
+    m.best = Math.max(m.best || 0, q); m.lost = q < 0.15 ? (m.lost || 0) + 1 : 0;
+    if (m.how === 'grid' && m.lost >= 6 && m.best < 0.25) { m.lines = 1; return this.finish(); }
     this.emit({ type: 'line', id: m.id, lines: m.lines, q, rgba: this.draw(m) });
   }
   solve(m) {
@@ -360,13 +361,30 @@ export class Receiver {
     m.q = this.a.tracked(m.t0, m.T, m.off, 0, m.lines);
     m.sw = this.a.colors(m.t0, m.T, m.lines, m.off, m.how === 'vis');
   }
+  strong(m) {                                         // riadky so signálom: priemer 4 oproti dobrým riadkom obrazu
+    const v = []; for (let k = 0; k < m.lines; k++) v.push(this.a.sync(m.t0 + k * m.T + (m.off ? m.off[k] : 0)));
+    const ref = [...v].sort((a, b) => b - a)[Math.min(12, v.length >> 2)] || 0;
+    return { ref, ok: k => k + 4 <= v.length && (v[k] + v[k + 1] + v[k + 2] + v[k + 3]) / 4 > Math.max(0.18, ref * 0.5) };
+  }
+  // Štart bez úvodného kódu môže zabrať aj pár riadkov šumu pred obrazom
+  trimStart(m) {
+    if (m.how !== 'grid' || m.fixed || m.lines < 30) return;
+    const s = this.strong(m); if (s.ref < 0.25) return;
+    m.fixed = true; let k = 0; while (k < m.lines - 8 && !s.ok(k)) k++;
+    if (k) { m.t0 += k * m.T; m.lines -= k; m.next = m.lines + 7; this.solve(m); }
+  }
   draw(m) { return this.a.render(m.t0, m.T, m.lines, { smooth: this.opt.smooth, parity: m.parity, off: m.off, sw: m.sw }); }
   finish() {
     const m = this.img; if (!m) return;
     this.img = null; this.cand = null; this.noBefore = m.t0 + m.lines * m.T;
     this.tg = this.a.end + 3;
     if (m.lines < 8) return this.emit({ type: 'drop', id: m.id });
-    this.solve(m);
+    this.solve(m); this.trimStart(m);
+    if (m.how === 'grid') {                           // koniec v šume odrež, ak obraz skončil skôr
+      const s = this.strong(m); let k = m.lines - 4; while (k > 0 && !s.ok(k)) k--;
+      if (m.lines - k - 4 > 10) { m.lines = k + 4; if (m.lines < 8) return this.emit({ type: 'drop', id: m.id }); this.solve(m); }
+      this.noBefore = m.t0 + m.lines * m.T;
+    }
     this.emit({ type: 'done', id: m.id, lines: m.lines, q: m.q, t0: m.t0, T: m.T, parity: m.parity, how: m.how, off: m.off, sw: m.sw, rgba: this.draw(m) });
   }
   quality() { const a = this.a; return this.img ? this.img.q : a.end > 4 ? a.grid(a.end - 0.03, 12).score : 0; }

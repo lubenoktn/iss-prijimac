@@ -5,11 +5,12 @@ const day = d => [Date.UTC(2027, 0, d), Date.UTC(2027, 0, d + 1)];
 
 // Novú družicu stačí pridať sem. seed: záložná dráha bez internetu (CelesTrak, 1. 1. 2027),
 // on: kedy má podľa rozvrhu vysielať obrázky [od, do], cycle: od začiatku jedného obrázka po ďalší
-// v sekundách, tol: o koľko môže prísť neskôr, series: číslo a počet obrázkov série.
+// v sekundách, tol: o koľko môže prísť neskôr, series: číslo a počet obrázkov
+// série a oblasť, ktorou sa obrázky líšia (bez spoločného rámu).
 export const SATS = {
   iss: { name: 'ISS', norad: 25544, freq: 437.55, eye: true, cycle: 157, tol: 15,
     seed: ['1 25544U 98067A   27001.79445487  .00006634  00000+0  12367-3 0  9998', '2 25544  51.6329  37.0383 0006323 192.1264 167.9574 15.50098974602545'],
-    on: [[Date.UTC(2026, 11, 31, 9, 45), Date.UTC(2027, 0, 8, 16, 30)]], series: { no: 36, count: 12 },
+    on: [[Date.UTC(2026, 11, 31, 9, 45), Date.UTC(2027, 0, 8, 16, 30)]], series: { no: 36, count: 12, area: [18, 10, 258, 180] },
     info: 'https://www.ariss.org/upcoming-sstv-events.html', note: '' },
   umka: { name: 'UmKA-1', norad: 57172, freq: 437.625, eye: false, cycle: 170, tol: 45,
     seed: ['1 57172U 23091G   27001.93594118  .00005303  00000+0  23016-3 0  9992', '2 57172  97.4802  64.8246 0013115 139.4613 220.7603 15.22691624194239'],

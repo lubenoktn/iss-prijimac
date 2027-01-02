@@ -26,6 +26,8 @@ V Chrome na Androide otvor adresu a zvoľ „Pridať na plochu“.
 
 - `decoder.js` DSP a dekodér, `encoder.js` skúšobný signál, `worker.js` beh mimo UI
 - `layout.js` skrývanie častí stránky (data-b v index.html)
+- `extras.js` záloha, podklady pre diplom, mapa signálu, usporiadanie albumu
+- `mix.js` zarovnanie, skladanie a rozpoznanie obrázkov (beží v `mixworker.js`), `zip.js` zápis a čítanie zálohy
 - `cycle.js` odpočet do ďalšieho obrázka
 - `orbit.js` dráha, prelety, Doppler (satellite.js, MIT), `pass.js` obrazovka Prelet
 - `field.js` režim V teréne: čakanie na prelet, automatické nahrávanie, súhrn

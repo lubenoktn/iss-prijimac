@@ -158,7 +158,7 @@ export function draw(s = orb.at(now()), c = $('radar'), pass = null) {
     }
   }
   if (head) {                                         // hore je smer, ktorým stojíš
-    x.strokeStyle = x.fillStyle = '#63d2bd'; x.lineWidth = 3; x.setLineDash([2, 7]); x.beginPath(); x.moveTo(m, m); x.lineTo(m, m - r); x.stroke(); x.setLineDash([]);
+    x.strokeStyle = x.fillStyle = document.documentElement.classList.contains('night') ? '#ffd0c0' : '#63d2bd'; x.lineWidth = 3; x.setLineDash([2, 7]); x.beginPath(); x.moveTo(m, m); x.lineTo(m, m - r); x.stroke(); x.setLineDash([]);
     x.beginPath(); x.moveTo(m, m - r - 4); x.lineTo(m - 9, m - r + 12); x.lineTo(m + 9, m - r + 12); x.fill();
   }
   if (s.el > 0) { const [u, v] = pt(s.az, s.el); x.fillStyle = '#fff'; x.strokeStyle = '#ff7f3f'; x.lineWidth = 4; x.beginPath(); x.arc(u, v, 9, 0, 7); x.fill(); x.stroke(); }
@@ -171,6 +171,8 @@ export function guide(q) {
   return { hit, t: hit ? (q.el > 80 ? 'je nad hlavou' : 'smer sedí') : Math.abs(dx) > 140 ? 'otoč sa dozadu' : `${Math.abs(dx) < 35 ? 'kúsok ' : ''}${dx > 0 ? 'doprava' : 'doľava'}` };
 }
 export const orbit = () => orb;
+export const place = () => loc;
+export const skyAt = (id, ms) => orbs[id]?.at(ms);
 export const target = () => cur();
 export const findPass = ms => list.find(p => Math.abs(p.start - ms) < 6e5);
 export const nextPass = ms => list.find(p => p.start > ms);

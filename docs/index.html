@@ -103,6 +103,20 @@
   <h2>Nahrávky</h2>
   <div id="recs"></div>
   </div>
+  <div data-b="map" data-l="Mapa signálu">
+  <h2>Mapa signálu</h2>
+  <canvas id="smap" role="img" aria-label="Mapa oblohy so silou signálu"></canvas>
+  <p class="scale"><span>slabý</span><i></i><span>silný</span></p>
+  <p id="m-sum" class="dim"></p>
+  <label>Ukázať anténu<select id="m-ant"><option value="">Všetky</option></select></label>
+  <label>Teraz používam<select id="ant"></select></label>
+  </div>
+  <div data-b="backup" data-l="Záloha">
+  <h2>Záloha</h2>
+  <div class="two"><button id="b-img">Obrázky</button><button id="b-all">Aj nahrávky</button></div>
+  <label class="file">Obnoviť zo zálohy<input id="b-in" type="file" accept=".zip,application/zip"></label>
+  <p id="b-st" role="status"></p>
+  </div>
   <div data-b="file" data-l="Dekódovať zvukový súbor" data-off>
   <label class="file">Dekódovať zvukový súbor<input id="file" type="file" accept="audio/*,.wav"></label>
   </div>
@@ -113,7 +127,9 @@
 <nav><button data-p="pass" aria-current="page">Prelet</button><button data-p="rx">Príjem</button><button data-p="arc">Archív</button><button id="edit" aria-label="Upraviť stránku"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></nav>
 
 <dialog id="lay" aria-labelledby="lay-h">
-  <h2 id="lay-h">Čo chceš vidieť</h2>
+  <h2 id="lay-h">Nastavenie zobrazenia</h2>
+  <label class="tog"><span>Červený nočný režim</span><input id="night" type="checkbox"></label>
+  <h2>Táto stránka</h2>
   <div id="lay-list"></div>
   <div class="two"><button id="lay-def">Pôvodné</button><button id="lay-ok" class="main">Hotovo</button></div>
   <p id="ver" class="dim"></p>
@@ -121,6 +137,7 @@
 
 <div id="field" hidden>
   <section id="f-pre">
+    <button class="moon" aria-label="Červený nočný režim">☾</button>
     <p class="dim">Nahrávanie sa spustí samo za</p>
     <strong id="f-cd" class="huge">–</strong>
     <p id="f-when"></p>
@@ -130,7 +147,7 @@
     <div class="two"><button id="f-cancel">Zrušiť</button><button id="f-now" class="main">Nahrávať hneď</button></div>
   </section>
   <section id="f-live" hidden>
-    <div class="top"><span id="f-top"></span><button id="f-stop">Ukončiť</button></div>
+    <div class="top"><span id="f-top"></span><span class="acts"><button class="moon" aria-label="Červený nočný režim">☾</button><button id="f-stop">Ukončiť</button></span></div>
     <div class="tuneA" id="f-tune"><div><span>Nalaď</span><b id="f-ch"></b></div><div class="prog"><i id="f-pg"></i></div><div><span id="f-n1"></span><span id="f-n2"></span></div></div>
     <div class="pic"><canvas id="f-img" width="320" height="240"></canvas></div>
     <div id="f-next" class="nextimg" hidden><b></b><span></span></div>
@@ -156,8 +173,21 @@
     <label>Skosenie<input id="d-k" type="range" min="-60" max="60" step="0.5"></label>
     <button id="d-c">Prehodiť farby</button>
   </div>
-  <div class="row"><button id="d-save" class="main">Uložiť úpravy</button><button id="d-share">Zdieľať</button><button id="d-dl">Stiahnuť</button><button id="d-del">Zmazať</button><button id="d-x0">Zavrieť</button></div>
+  <div class="row"><button id="d-save" class="main">Uložiť úpravy</button><button id="d-dip">Poslať na diplom</button><button id="d-share">Zdieľať</button><button id="d-dl">Stiahnuť</button><button id="d-del">Zmazať</button><button id="d-x0">Zavrieť</button></div>
 </dialog>
+<dialog id="dip" aria-labelledby="dip-h">
+  <h2 id="dip-h">Poslať na diplom ARISS</h2>
+  <p>1. Ulož si obrázok do telefónu.</p>
+  <button id="dip-save" class="wide main">Uložiť originál</button>
+  <p>2. Otvor formulár a vyplň ho podľa údajov nižšie.</p>
+  <a class="btn" href="https://ariss-usa.org/ARISS_SSTV/submit.php" target="_blank" rel="noopener">Otvoriť formulár ARISS</a>
+  <div id="dip-rows"></div>
+  <p id="dip-note" class="dim"></p>
+  <label class="tick"><input id="dip-sent" type="checkbox"><span>Už som ho odoslal</span></label>
+  <button id="dip-x" class="wide">Zavrieť</button>
+</dialog>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="redf" color-interpolation-filters="sRGB"><feColorMatrix values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter></svg>
+<div id="red" hidden></div>
 <div id="toast" role="status" hidden></div>
 <script>if(location.protocol==='file:')document.querySelector('main').innerHTML='<h1>Appku treba otvoriť cez web</h1><p>Otvorená priamo z disku nefunguje. Použi adresu s https://, alebo v tomto priečinku spusti <b>python -m http.server 8000</b> a otvor <b>http://localhost:8000</b>.</p>'</script>
 <script type="module" src="app.js"></script>

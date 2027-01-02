@@ -2,6 +2,7 @@ import { $, toast, cfg, save, stamp } from './app.js';
 import { now, satellite } from './pass.js';
 import { SATS } from './orbit.js';
 import { Cycle } from './cycle.js';
+import { inSeries, organize, renderMap, skyOf, antenna, ANT, diploma, backup, restore, lastBackup } from './extras.js';
 import * as db from './db.js';
 const W = 320, H = 240;
 let live = null, lock = null, devs = false, mic = null, hook = null;
@@ -21,9 +22,9 @@ function session(name, on, keep = true, sid = Date.now(), started = now(), sat =
   w.onmessage = ({ data: m }) => {
     if (m.type === 'ready') s.fs = m.fs;
     if (m.type === 'chunk' && keep) { s.len += m.pcm.length; const c = { ...s }; job(async () => { await db.put('chunks', m.pcm, [s.id, m.n]); await db.put('sessions', c); }); }
-    if (m.type === 'done' && m.lines >= 16) { const { rgba, t0, T, lines, parity, q, off, sw } = m; s.count = (s.count || 0) + 1;
-      job(async () => { const id = `${s.id}-${Math.round(t0 * 10)}`, { ser, no } = await db.get('images', id) || {};   // číslo v albume prežije aj nové dekódovanie
-        await db.put('images', { id, ser, no, sid: s.id, sat: s.sat, time: s.started + t0 * 1000, fs: s.fs, t0, T, lines, parity, q, off, sw, smooth: opt().smooth, png: await png(rgba) }); }); }
+    if (m.type === 'done' && m.lines >= 16) { const { rgba, t0, T, lines, parity, q, off, sw, lq } = m, time = s.started + t0 * 1000; s.count = (s.count || 0) + 1;
+      job(async () => { const id = `${s.id}-${Math.round(t0 * 10)}`, { ser, no, auto, sent, ant = antenna() } = await db.get('images', id) || {};   // číslo v albume prežije aj nové dekódovanie
+        await db.put('images', { id, ser, no, auto, sent, ant, sky: s.sat === 'test' ? [] : skyOf(s.sat || 'iss', time, lq, q), sid: s.id, sat: s.sat, time, fs: s.fs, t0, T, lines, parity, q, off, sw, smooth: opt().smooth, png: await png(rgba) }); }); }
     if (m.type === 'stopped') { job(() => on({ ...m, count: s.count || 0, sid: s.id })); w.terminate(); return; }
     on(m);
   };
@@ -169,16 +170,16 @@ async function play() {
 // ---------- archív ----------
 let urls = [];
 const satName = x => SATS[x.sat || 'iss']?.name || 'Skuska';
-const SER = SATS.iss.series, inSeries = i => (i.sat || 'iss') === 'iss' && SATS.iss.on.some(([a, b]) => i.time > a && i.time < b + 864e5);
+const SER = SATS.iss.series;
 // Album série: z viacerých kópií toho istého čísla ukáže najlepšiu
 function renderAlbum(im) {
   const box = $('album'), best = {}; box.textContent = '';
-  for (const i of im) if (i.ser === SER.no && i.no && (!best[i.no] || i.q * i.lines > best[i.no].q * best[i.no].lines)) best[i.no] = i;
+  for (const i of im) if (i.ser === SER.no && i.no && (!best[i.no] || i.mix || !best[i.no].mix && i.q * i.lines > best[i.no].q * best[i.no].lines)) best[i.no] = i;
   const n = Object.keys(best).length, h = document.createElement('h2'), g = document.createElement('div'); g.className = 'alb';
   h.textContent = n === SER.count ? `Séria ${SER.no} je kompletná!` : `Séria ${SER.no}: máš ${n} z ${SER.count}`;
   for (let k = 1; k <= SER.count; k++) {
     const b = document.createElement('button'), i = best[k];
-    if (i) { const e = new Image(), s = document.createElement('span'), u = URL.createObjectURL(i.png); urls.push(u); e.src = u; e.alt = `Obrázok ${k}`; s.textContent = k; b.className = 'has'; b.append(e, s); b.onclick = () => openImg(i); }
+    if (i) { const e = new Image(), s = document.createElement('span'), u = URL.createObjectURL(i.png); urls.push(u); e.src = u; e.alt = `Obrázok ${k}`; s.textContent = `${k}${i.mix ? ' ×' + i.mix : ''}${im.some(x => x.no === k && x.ser === SER.no && x.sent) ? ' ✓' : ''}`; b.className = 'has'; b.append(e, s); b.onclick = () => openImg(i); }
     else { b.textContent = k; b.setAttribute('aria-label', `Obrázok ${k} chýba`); b.onclick = () => toast(`Obrázok ${k} ti ešte chýba. Ak ho máš nižšie, otvor ho a vyber číslo.`); }
     g.append(b);
   }
@@ -187,9 +188,10 @@ function renderAlbum(im) {
 export async function renderArchive() {
   const [im, ss] = await Promise.all([db.all('images'), db.all('sessions')]).catch(() => [[], []]);
   urls.forEach(URL.revokeObjectURL); urls = []; im.sort((a, b) => b.time - a.time); ss.sort((a, b) => b.started - a.started);
-  renderAlbum(im);
+  renderAlbum(im); renderMap(im); lastBackup(); if (!live) organize().then(c => c && renderArchive());
   const g = $('grid'), r = $('recs'); g.textContent = r.textContent = '';
   for (const i of im) {
+    if (i.mix) continue;
     const b = document.createElement('button'), e = new Image(), u = URL.createObjectURL(i.png); urls.push(u); e.src = u; e.alt = 'Obrázok z ' + nice(i.time);
     const em = document.createElement('em'); em.textContent = (i.sat || 'iss') !== 'iss' ? satName(i) + ' ' : i.ser === SER.no && i.no ? `${i.no}/${SER.count} ` : inSeries(i) ? 'priraď číslo ' : ''; b.append(e, em, nice(i.time)); b.onclick = () => openImg(i); g.append(b);
   }
@@ -229,15 +231,15 @@ function numbers(i) {
   $('d-no').hidden = !inSeries(i); const box = $('d-nums'); box.textContent = ''; if ($('d-no').hidden) return;
   for (let k = 1; k <= SER.count; k++) {
     const b = document.createElement('button'); b.textContent = k; b.setAttribute('aria-pressed', i.no === k);
-    b.onclick = async () => { i.no = i.no === k ? 0 : k; i.ser = SER.no; await db.put('images', i); numbers(i); renderArchive(); };
+    b.onclick = async () => { i.no = i.no === k ? 0 : k; i.ser = SER.no; i.auto = i.no ? false : 'off'; await db.put('images', i); numbers(i); renderArchive(); };
     box.append(b);
   }
 }
 async function openImg(i) {
   const c = $('big'), x = c.getContext('2d'), bm = await createImageBitmap(i.png); x.drawImage(bm, 0, 0);
-  $('d-info').textContent = `${nice(i.time)}, ${i.lines} z 240 riadkov, kvalita ${Math.round(Math.max(0, Math.min(1, (i.q - 0.1) / 0.75)) * 100)} %`;
-  numbers(i); $('d-edit').hidden = $('d-save').hidden = true; $('dlg').showModal(); ed = { i, png: i.png };
-  const s = await db.get('sessions', i.sid); if (!s || ed?.i !== i) return;
+  $('d-info').textContent = i.mix ? `Obrázok ${i.no}/${SER.count}, zložený z ${i.mix} kópií. Originály ostali medzi všetkými obrázkami.` : `${nice(i.time)}, ${i.lines} z 240 riadkov, kvalita ${Math.round(Math.max(0, Math.min(1, (i.q - 0.1) / 0.75)) * 100)} %${i.auto === true ? `. Číslo ${i.no} doplnila appka, ak nesedí, zmeň ho.` : ''}`;
+  numbers(i); $('d-dip').hidden = !inSeries(i); $('d-del').hidden = !!i.mix; $('d-edit').hidden = $('d-save').hidden = true; $('dlg').showModal(); ed = { i, png: i.png };
+  if (i.mix) return; const s = await db.get('sessions', i.sid); if (!s || ed?.i !== i) return;
   const ch = Math.floor(Math.max(0, i.t0 - 2) / 5), pcm = await db.audio(i.sid, Math.max(0, ch - 1), Math.floor((i.t0 + 40) / 5) + 1); if (!pcm.length || ed?.i !== i) return;
   const first = await db.audio(i.sid, 0, 0), w = new Worker('worker.js', { type: 'module' });
   ed = { i, w, off: Math.max(0, ch - 1) * first.length / i.fs, par: i.parity, png: i.png };
@@ -265,5 +267,9 @@ export function initRx() {
   $('d-dl').onclick = async () => save(await shot(), `${satName(ed.i)} SSTV ${stamp(ed.i.time)}.png`);
   $('d-share').onclick = async () => { const f = new File([await shot()], `${satName(ed.i)} SSTV ${stamp(ed.i.time)}.png`, { type: 'image/png' }); if (navigator.canShare?.({ files: [f] })) navigator.share({ files: [f] }).catch(() => { }); else save(f, f.name); };
   $('d-del').onclick = e => sure(e.target, async () => { await db.del('images', ed.i.id); $('dlg').close(); renderArchive(); });
+  $('d-dip').onclick = () => { const i = ed.i; $('dlg').close(); diploma(i, renderArchive); }; $('dip-x').onclick = () => $('dip').close();
+  for (const k in ANT) { $('ant').add(new Option(ANT[k], k)); $('m-ant').add(new Option(ANT[k], k)); }
+  $('ant').value = antenna(); $('ant').onchange = e => cfg.set('ant', e.target.value); $('m-ant').onchange = async () => renderMap(await db.all('images'));
+  $('b-img').onclick = () => backup(false, wav); $('b-all').onclick = () => backup(true, wav); $('b-in').onchange = e => { restore(e.target.files[0], renderArchive); e.target.value = ''; };
   $('d-x0').onclick = () => $('dlg').close(); $('dlg').onclose = () => { ed?.w?.terminate(); ed = null; };
 }

@@ -2,7 +2,7 @@ import { initPass } from './pass.js';
 import { initRx, renderArchive, recording } from './rx.js';
 import { initField } from './field.js';
 import { initLayout } from './layout.js';
-export const VERSION = 10;
+export const VERSION = 11;
 export const $ = id => document.getElementById(id);
 let tt;
 export function toast(s) { const t = $('toast'); t.textContent = s; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4500); }

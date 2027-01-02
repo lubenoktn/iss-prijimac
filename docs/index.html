@@ -43,6 +43,7 @@
 <section id="p-rx" hidden>
   <div class="guide" id="guide"></div>
   <div class="screen"><canvas id="img" width="320" height="240"></canvas><p id="hint">Obraz sa začne kresliť sám, len čo zachytím signál.</p></div>
+  <div id="next" class="nextimg" role="status" hidden><b></b><span></span></div>
   <div class="q"><span id="st">Vypnuté</span><div class="bar"><i id="qb"></i></div><span id="qn"></span></div>
   <canvas id="spec" width="480" height="96" role="img" aria-label="Spektrum zvuku 1000 až 2500 Hz"></canvas>
   <button id="go" class="wide main">Začať počúvať</button>
@@ -86,7 +87,8 @@
   <section id="f-live" hidden>
     <div class="top"><span id="f-top"></span><button id="f-stop">Ukončiť</button></div>
     <div class="tuneA" id="f-tune"><div><span>Nalaď</span><b id="f-ch"></b></div><div class="prog"><i id="f-pg"></i></div><div><span id="f-n1"></span><span id="f-n2"></span></div></div>
-    <canvas id="f-img" width="320" height="240"></canvas>
+    <div class="pic"><canvas id="f-img" width="320" height="240"></canvas></div>
+    <div id="f-next" class="nextimg" hidden><b></b><span></span></div>
     <div class="q"><span id="f-st">Čakám na signál</span><div class="bar"><i id="f-qb"></i></div><span id="f-qn"></span></div>
     <div class="nav2"><canvas id="f-radar" role="img" aria-label="Radar s dráhou preletu"></canvas><div><b id="f-a1"></b><b id="f-a2"></b><span id="f-a3"></span></div></div>
     <p class="rec2"><i></i><span id="f-rec"></span></p>

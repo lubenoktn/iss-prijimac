@@ -2,7 +2,7 @@
 import { $, show, toast } from './app.js';
 import { now, satellite, orbit, target, findPass, nextPass, draw, guide, compass, khz, hm, left, deg } from './pass.js';
 import { side, at, high, fists, grade } from './orbit.js';
-import { onRx, recording, level, openMic, closeMic, start, stop, wake, warning } from './rx.js';
+import { onRx, recording, level, openMic, closeMic, start, stop, wake, warning, nextImage, showNext } from './rx.js';
 import * as db from './db.js';
 
 const LEAD = 60e3, TAIL = 60e3;                       // ISS počuť aj kúsok pod 5°, preto minúta navyše
@@ -68,6 +68,7 @@ function liveView(t, r) {
   $('f-a3').textContent = `${g ? side(q.az) + ', ' : ''}asi ${fists(q.el)}`;
   $('f-rec').textContent = r ? `Nahrávam ${left(Date.now() - r.t)}, po prelete sa zastavím sám` : warning() || 'Spúšťam nahrávanie';
   $('f-rec').parentNode.classList.toggle('off', !r);
+  showNext($('f-next'), t < P.start - 5e3 ? null : nextImage(P.end + 15e3));
   draw(s, $('f-radar'), P);
 }
 function clear() { lastCh = -1; $('f-img').getContext('2d').clearRect(0, 0, 320, 240); $('f-st').textContent = 'Čakám na signál'; $('f-qb').style.width = '0'; $('f-qn').textContent = ''; }

@@ -385,7 +385,7 @@ export class Receiver {
       if (m.lines - k - 4 > 10) { m.lines = k + 4; if (m.lines < 8) return this.emit({ type: 'drop', id: m.id }); this.solve(m); }
       this.noBefore = m.t0 + m.lines * m.T;
     }
-    this.emit({ type: 'done', id: m.id, lines: m.lines, q: m.q, t0: m.t0, T: m.T, parity: m.parity, how: m.how, off: m.off, sw: m.sw, rgba: this.draw(m) });
+    this.emit({ type: 'done', id: m.id, lines: m.lines, q: m.q, t0: m.t0, T: m.T, parity: m.parity, how: m.how, off: m.off, sw: m.sw, ago: this.a.end - m.t0 - m.lines * m.T, rgba: this.draw(m) });
   }
   quality() { const a = this.a; return this.img ? this.img.q : a.end > 4 ? a.grid(a.end - 0.03, 12).score : 0; }
 }

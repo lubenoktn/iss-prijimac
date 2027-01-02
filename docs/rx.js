@@ -1,6 +1,7 @@
 import { $, toast, cfg, save, stamp } from './app.js';
 import { now, satellite } from './pass.js';
 import { SATS } from './orbit.js';
+import { Cycle } from './cycle.js';
 import * as db from './db.js';
 const W = 320, H = 240;
 let live = null, lock = null, devs = false, mic = null, hook = null;
@@ -28,6 +29,32 @@ function session(name, on, keep = true, sid = Date.now(), started = now(), sat =
   };
   return w;
 }
+
+// Odpočet do ďalšieho obrázka, zvlášť pre každú družicu
+const cycles = {}; let drawing = false;
+const cycle = () => { const s = satellite(); return cycles[s.id] ||= new Cycle(SATS[s.id], cfg.get('cyc.' + s.id, 0)); };
+function track(m) {
+  if (m.type === 'start' || m.type === 'line') drawing = true;
+  if (m.type === 'drop' || m.type === 'done' || m.type === 'restart') drawing = false;
+  if (m.type !== 'done' || m.lines < 16 || m.q < 0.25 || m.how === 'manual') return;
+  const c = cycle(), end = now() - m.ago * 1000;      // obraz bez úvodného kódu má istý skôr koniec než začiatok
+  c.seen(m.how === 'vis' ? end - m.lines * m.T * 1000 - 910 : end - 36910, m.how === 'vis');
+  if (c.known) cfg.set('cyc.' + satellite().id, c.P);
+}
+// Text pod obrázok: [nadpis, rada, je to súrne]; null počas kreslenia
+export function nextImage(until = Infinity) {
+  if (drawing) return null;
+  const c = cycle(), n = c.next(now()), s = n && Math.round(n.left);
+  if (!n) return ['Čakám na prvý obrázok', `Vysiela sa jeden asi každé ${c.P < 165 ? '2 a pol minúty' : '3 minúty'}.`, false];
+  if (n.at > until) return ['V tomto prelete už ďalší nepríde', '', false];
+  if (n.due) return ['Teraz má prísť ďalší!', 'Mier presne a drž anténu pokojne.', true];
+  return [`Ďalší obrázok ${c.sure && c.known ? '' : 'asi '}za ${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`, s <= 25 ? 'Namier anténu, už ide!' : n.missed ? 'Predošlý sa nezachytil.' : 'Ruku si zatiaľ oddýchni.', s <= 25];
+}
+export function showNext(box, n) {
+  box.hidden = !n; if (!n) return; box.className = 'nextimg' + (n[2] ? ' hot' : '');
+  box.firstElementChild.textContent = n[0]; box.lastElementChild.textContent = n[1];
+}
+setInterval(() => showNext($('next'), live && $('field').hidden ? nextImage() : null), 300);
 
 function screen(m) {
   hook?.(m); if (!$('field').hidden) return;
@@ -86,11 +113,11 @@ export async function start() {
   const w = session(satellite().name, m => {
     if (m.type === 'stopped') { hook?.(m); if ($('field').hidden) toast(m.count ? `Uložené obrázky: ${m.count}` : 'Nahrávka je v archíve, obraz sa nenašiel.'); return; }
     if (live?.id === id) live.alive = Date.now();
-    screen(m);
+    track(m); screen(m);
   }, true, id);
   w.postMessage({ cmd: 'start', rate: ctx.sampleRate, opt: opt() });
   tap.port.onmessage = e => { if (live) live.heard = Date.now(); w.postMessage({ cmd: 'pcm', x: e.data, at: Date.now() }, [e.data.buffer]); };
-  live = { ctx, w, tap, id, t: Date.now(), heard: Date.now(), alive: Date.now() };
+  drawing = false; live = { ctx, w, tap, id, t: Date.now(), heard: Date.now(), alive: Date.now() };
   $('go').textContent = 'Zastaviť a uložiť'; $('go').classList.add('on'); $('man').hidden = false; $('st').textContent = 'Počúvam'; $('hint').hidden = false;
   $('img').getContext('2d').clearRect(0, 0, W, H); wake(); navigator.storage?.persist?.(); spectrum(an); return true;
 }

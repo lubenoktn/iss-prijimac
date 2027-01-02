@@ -1,6 +1,7 @@
 import { initPass } from './pass.js';
 import { initRx, renderArchive } from './rx.js';
 import { initField } from './field.js';
+import { initLayout } from './layout.js';
 export const $ = id => document.getElementById(id);
 let tt;
 export function toast(s) { const t = $('toast'); t.textContent = s; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4500); }
@@ -9,9 +10,9 @@ export function save(blob, name) { const a = document.createElement('a'); a.href
 export const two = n => String(n).padStart(2, '0');
 export const stamp = ms => { const d = new Date(ms); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}`; };
 export function show(p) {
-  for (const b of document.querySelectorAll('nav button')) { const on = b.dataset.p === p; $('p-' + b.dataset.p).hidden = !on; on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  for (const b of document.querySelectorAll('nav [data-p]')) { const on = b.dataset.p === p; $('p-' + b.dataset.p).hidden = !on; on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   scrollTo(0, 0); if (p === 'arc') renderArchive(); if (p === 'pass') dispatchEvent(new Event('resize'));
 }
 document.querySelector('nav').onclick = e => e.target.dataset.p && show(e.target.dataset.p);
-queueMicrotask(() => { initPass(); initRx(); initField(); });
+queueMicrotask(() => { initPass(); initRx(); initField(); initLayout(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });

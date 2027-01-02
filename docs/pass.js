@@ -10,7 +10,7 @@ const left = ms => { let s = Math.max(0, Math.round(ms / 1000)); const h = s / 3
 const deg = v => Math.round(v) + '°';
 let sid = 'iss', S = SATS.iss, orb, list = [], sel = null, head = null, lastCh = -1, loc, on0 = null;
 const orbs = {}, lists = {}, tles = {};
-let told = '';
+let told = '', more = false;
 export const satellite = () => ({ id: sid, ...S });
 const key = id => id === 'iss' ? 'tle' : 'tle.' + id;
 
@@ -43,7 +43,7 @@ function renderEvent() {
 }
 function renderList() {
   const box = $('list'); box.textContent = ''; let day = '';
-  for (const p of list) {
+  for (const p of more ? list : list.slice(0, 4)) {
     const d = new Date(p.start).toLocaleDateString('sk', { weekday: 'long', day: 'numeric', month: 'numeric' });
     if (d !== day) { const h = document.createElement('p'); h.className = 'day'; h.textContent = day = d; box.append(h); }
     const b = document.createElement('button'); b.className = 'pass' + (!p.on ? ' off' : p.max >= 40 ? ' good' : ''); b.setAttribute('aria-pressed', p === sel);
@@ -54,6 +54,7 @@ function renderList() {
     b.append(t, m, x, s); b.onclick = () => { sel = sel === p ? null : p; renderList(); renderSel(); draw(); if (sel) $('radar').scrollIntoView({ block: 'center' }); };
     box.append(b);
   }
+  if (list.length > 4) { const b = document.createElement('button'); b.className = 'wide'; b.textContent = more ? 'Ukázať menej' : `Ukázať všetkých ${list.length}`; b.onclick = () => { more = !more; renderList(); }; box.append(b); }
   if (!list.length) box.textContent = 'V najbližších 5 dňoch nič. Skús znížiť minimálnu výšku alebo obnoviť dráhu.';
   renderSel();
 }
@@ -119,8 +120,7 @@ function todo(t, p, s, live) {
   else if (live) rows = [['big', `Mier na ${side(s.az)}, ${high(s.el)}`], ['howto', `To je asi ${fists(s.el)} (päsť na natiahnutej ruke). Anténu pomaly veď za družicou na ${side(p.track[60].az)}.`]];
   else {
     const min = (p.start - t) / 6e4, a = p.track[0].az, k = p.track[60].az;
-    rows = [['big', min > 20 ? 'Teraz nerob nič' : min > 3 ? 'Choď von a priprav sa' : 'Priprav sa, už letí'],
-      ['howto', `${S.name} je ešte za obzorom, nepočuť ju. Smery platia až počas preletu.`],
+    rows = [['big', min > 20 ? `Teraz nič, ${S.name} je za obzorom` : min > 3 ? 'Choď von a priprav sa' : 'Priprav sa, už letí'],
       ['step', hm(p.start - 6e5), `Choď von, zapni stanicu a nalaď ${khz(p.first)}`],
       ['step', hm(p.start), `Mier na ${side(a)}, ${high(5)}`],
       ['step', hm(p.peak), `${S.name} je najvyššie, mier ${high(p.max)}`],

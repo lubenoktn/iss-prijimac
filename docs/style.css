@@ -18,7 +18,7 @@ a{color:var(--ok)}
 .tune{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:0 12px;background:var(--hot);color:#1d0d04;border-radius:14px;padding:10px 16px;margin-top:12px}
 .tune b{font-size:clamp(34px,11vw,48px);line-height:1.1;text-align:right}.tune span:last-child{grid-column:1/-1;font-weight:600}
 .flash{animation:f .5s 4 alternate}@keyframes f{to{background:#fff}}
-#radar{margin-top:10px;aspect-ratio:1}
+#radar{margin:10px auto 0;aspect-ratio:1;width:clamp(240px,calc(100dvh - 585px),100%)}
 .aim{text-align:center;font-size:22px;font-weight:700;margin:4px 0}.aim.hit{color:var(--ok)}
 .nums{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin:20px 0}.nums dt{color:var(--dim);font-size:14px}.nums dd{margin:0;font-size:21px;font-weight:600}
 .pass{display:grid;grid-template-columns:62px 1fr auto;gap:0 12px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:12px 0;font-weight:400}
@@ -34,7 +34,7 @@ a{color:var(--ok)}
 #grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}#grid button{padding:0;border:0;background:none;text-align:left;font-weight:400;font-size:14px;color:var(--dim)}#grid img{display:block;width:100%;aspect-ratio:4/3;border-radius:8px;background:#000;margin-bottom:4px}
 .rec{border-top:1px solid var(--line);padding:12px 0}.rec p{margin:0 0 8px}.row{display:flex;flex-wrap:wrap;gap:8px}.row button{flex:1 1 auto;padding:8px 12px}
 .empty{color:var(--dim)}
-nav{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(3,1fr);background:#1b1512;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}nav button{border:0;background:none;color:var(--dim)}nav [aria-current]{color:var(--hot)}
+nav{position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(3,1fr) 56px;background:#1b1512;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}nav button{border:0;background:none;color:var(--dim)}nav [aria-current]{color:var(--hot)}
 dialog{border:0;padding:14px 16px 24px;background:var(--bg);color:var(--ink);width:min(100%,560px);max-width:none;max-height:100dvh;border-radius:14px}dialog::backdrop{background:#000c}
 #toast{position:fixed;left:16px;right:16px;bottom:96px;max-width:528px;margin:auto;background:var(--ink);color:#15110f;padding:12px 16px;border-radius:10px;font-weight:600}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -70,3 +70,10 @@ dialog{border:0;padding:14px 16px 24px;background:var(--bg);color:var(--ink);wid
 #d-no p{margin:8px 0}#d-nums{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:10px}#d-nums button{padding:0;min-height:44px}#d-nums [aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#1d0d04}
 #grid em{font-style:normal;color:#ffb48a}
 .guide span:last-child b{font-size:20px}.guide span{min-width:0}.guide span:first-child{flex:none;max-width:55%}
+.gone{display:none!important}
+#edit{padding:0;display:grid;place-items:center}#edit svg{pointer-events:none}
+#lay{margin:auto auto 0;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}#lay h2{margin:0 0 6px}
+#lay label{display:flex;justify-content:space-between;align-items:center;margin:0;min-height:50px;border-top:1px solid var(--line);font-size:17px;color:var(--ink)}#lay label span{width:auto}#lay .two{margin-top:14px}
+#lay input{appearance:none;width:52px;min-height:30px;height:30px;padding:0;border-radius:15px;background:#3a2e27;border:0;position:relative;flex:none;cursor:pointer}#lay input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#f6ece2;transition:left .15s}#lay input:checked{background:var(--hot)}#lay input:checked::after{left:25px}
+#p-pass .next strong{font-size:clamp(44px,13vw,60px)}#arm{margin-top:12px}#todo{margin:14px 0 6px;gap:6px}#todo p{font-size:17px}#todo .big{font-size:21px}#todo b{font-size:18px}#p-pass .event{margin-bottom:10px}#p-pass h2{margin-top:18px}#p-pass details,#p-rx details{margin-top:8px}
+#spec{margin-top:12px}#grid .empty{grid-column:1/-1}

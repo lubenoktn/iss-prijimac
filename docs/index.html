@@ -15,19 +15,36 @@
 <main>
 <section id="p-pass">
   <div id="sats" role="group" aria-label="Družica"></div>
+  <div data-b="event" data-l="Kedy sa vysielajú obrázky">
   <p id="event" class="event"></p>
+  </div>
   <div class="next"><span id="nx-label">Počítam prelety…</span><strong id="nx-time">–</strong><span id="nx-sub"></span></div>
   <div id="tune" class="tune" hidden><span>Nalaď</span><b id="tn-f"></b><span id="tn-n"></span></div>
-  <div id="todo"></div>
   <button id="arm" class="wide main">Nahrať prelet automaticky</button>
+  <div data-b="todo" data-l="Čo mám robiť">
+  <div id="todo"></div>
+  </div>
+  <div data-b="radar" data-l="Radar">
   <canvas id="radar" role="img" aria-label="Radar oblohy s dráhou preletu"></canvas>
+  </div>
+  <div data-b="legend" data-l="Vysvetlivka k radaru" data-off>
   <p class="dim legend">Stred kruhu je nad tvojou hlavou, okraj je obzor. Oranžová čiara je cesta družice.</p>
+  </div>
+  <div data-b="compass" data-l="Kompas">
   <p id="aim" class="aim" hidden></p>
   <button id="compass" class="wide">Zapnúť kompas</button>
-  <details id="nums"><summary>Presné čísla</summary><dl class="nums"><div><dt>Smer</dt><dd id="n-az">–</dd></div><div><dt>Výška nad obzorom</dt><dd id="n-el">–</dd></div><div><dt>Vzdialenosť</dt><dd id="n-d">–</dd></div><div><dt>Frekvencia</dt><dd id="n-f">–</dd></div></dl></details>
-  <div id="sel"></div>
+  </div>
+  <div data-b="list" data-l="Zoznam preletov">
   <h2>Kedy poletí <span class="satn">ISS</span></h2>
   <div id="list"></div>
+  </div>
+  <div data-b="sel" data-l="Kedy prepnúť kanál" data-off>
+  <div id="sel"></div>
+  </div>
+  <div data-b="nums" data-l="Presné čísla" data-off>
+  <details id="nums"><summary>Presné čísla</summary><dl class="nums"><div><dt>Smer</dt><dd id="n-az">–</dd></div><div><dt>Výška nad obzorom</dt><dd id="n-el">–</dd></div><div><dt>Vzdialenosť</dt><dd id="n-d">–</dd></div><div><dt>Frekvencia</dt><dd id="n-f">–</dd></div></dl></details>
+  </div>
+  <div data-b="setup" data-l="Poloha a dráha" data-off>
   <details id="setup"><summary>Poloha a dráha</summary>
     <p id="loc"></p>
     <button id="gps">Použiť moju polohu</button>
@@ -38,41 +55,68 @@
     <label>Vložiť TLE ručne<textarea id="tle-in" rows="3" placeholder="1 25544U …&#10;2 25544 …"></textarea></label>
     <button id="tle-set">Použiť vložené TLE</button>
   </details>
+  </div>
 </section>
 
 <section id="p-rx" hidden>
+  <div data-b="guide" data-l="Kanál a smer">
   <div class="guide" id="guide"></div>
+  </div>
   <div class="screen"><canvas id="img" width="320" height="240"></canvas><p id="hint">Obraz sa začne kresliť sám, len čo zachytím signál.</p></div>
   <div id="next" class="nextimg" role="status" hidden><b></b><span></span></div>
   <div class="q"><span id="st">Vypnuté</span><div class="bar"><i id="qb"></i></div><span id="qn"></span></div>
-  <canvas id="spec" width="480" height="96" role="img" aria-label="Spektrum zvuku 1000 až 2500 Hz"></canvas>
   <button id="go" class="wide main">Začať počúvať</button>
   <button id="man" class="wide" hidden>Kresliť hneď, aj bez začiatku</button>
   <p id="warn" class="warn" hidden></p>
+  <div data-b="spec" data-l="Spektrum zvuku">
+  <canvas id="spec" width="480" height="96" role="img" aria-label="Spektrum zvuku 1000 až 2500 Hz"></canvas>
+  </div>
+  <div data-b="smooth" data-l="Vyhladenie šumu">
   <label>Vyhladenie šumu<select id="smooth"><option value="0">Ostré</option><option value="1">Stredné</option><option value="2">Silné</option></select></label>
+  </div>
+  <div data-b="dev" data-l="Zdroj zvuku" data-off>
   <label>Zdroj zvuku<select id="dev"><option value="">Predvolený mikrofón</option></select></label>
+  </div>
+  <div data-b="demo" data-l="Vyskúšať bez družice" data-off>
   <details><summary>Vyskúšať bez družice</summary>
     <p>Skúšobný obraz prejde dekodérom aj so šumom. Signál si môžeš aj prehrať nahlas a prijať ho druhým zariadením: mikrofón daj 2 až 5 cm od jedného reproduktora, inak ozvena z miestnosti rozmaže obraz.</p>
     <button id="demo">Dekódovať skúšobný signál</button> <button id="play">Prehrať nahlas</button>
   </details>
+  </div>
+  <div data-b="help" data-l="Ako nastaviť stanicu" data-off>
   <details><summary>Ako nastaviť stanicu</summary>
     <ul><li>FM, šírka 25 kHz (Wide), squelch 0, bez CTCSS a šetrenia batérie.</li><li>Telefón mikrofónom tesne k reproduktoru, hlasitosť stredná. Spektrum nesmie byť celé biele.</li><li>Po prelete zastav počúvanie. Nahrávka ostane v archíve a dá sa dekódovať znova.</li></ul>
   </details>
+  </div>
 </section>
 
 <section id="p-arc" hidden>
   <h1>Archív</h1>
+  <div data-b="album" data-l="Album série">
   <div id="album"></div>
+  </div>
+  <div data-b="grid" data-l="Všetky obrázky">
   <h2>Všetky obrázky</h2>
   <div id="grid"></div>
+  </div>
+  <div data-b="recs" data-l="Nahrávky">
   <h2>Nahrávky</h2>
   <div id="recs"></div>
+  </div>
+  <div data-b="file" data-l="Dekódovať zvukový súbor" data-off>
   <label class="file">Dekódovať zvukový súbor<input id="file" type="file" accept="audio/*,.wav"></label>
+  </div>
   <p id="fst" role="status"></p>
 </section>
 </main>
 
-<nav><button data-p="pass" aria-current="page">Prelet</button><button data-p="rx">Príjem</button><button data-p="arc">Archív</button></nav>
+<nav><button data-p="pass" aria-current="page">Prelet</button><button data-p="rx">Príjem</button><button data-p="arc">Archív</button><button id="edit" aria-label="Upraviť stránku"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></nav>
+
+<dialog id="lay" aria-labelledby="lay-h">
+  <h2 id="lay-h">Čo chceš vidieť</h2>
+  <div id="lay-list"></div>
+  <div class="two"><button id="lay-def">Pôvodné</button><button id="lay-ok" class="main">Hotovo</button></div>
+</dialog>
 
 <div id="field" hidden>
   <section id="f-pre">

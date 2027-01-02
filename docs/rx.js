@@ -1,5 +1,6 @@
 import { $, toast, cfg, save, stamp } from './app.js';
-import { now } from './pass.js';
+import { now, satellite } from './pass.js';
+import { SATS } from './orbit.js';
 import * as db from './db.js';
 const W = 320, H = 240;
 let live = null, lock = null, devs = false, mic = null, hook = null;
@@ -12,15 +13,16 @@ const mmss = s => `${s / 60 | 0}:${String(Math.round(s % 60)).padStart(2, '0')}`
 const nice = ms => new Date(ms).toLocaleString('sk', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // Spoločná obsluha workera: ukladá zvuk a obrázky, zvyšok odovzdá obrazovke
-function session(name, on, keep = true, sid = Date.now(), started = now()) {
-  const w = new Worker('worker.js', { type: 'module' }), s = { id: sid, name, started, fs: 12000, len: 0 };
+function session(name, on, keep = true, sid = Date.now(), started = now(), sat = satellite().id) {
+  const w = new Worker('worker.js', { type: 'module' }), s = { id: sid, name, started, fs: 12000, len: 0, sat };
   let chain = Promise.resolve(); const job = f => chain = chain.then(f).catch(() => toast('Ukladanie zlyhalo. Je v telefóne voľné miesto?'));
   w.onerror = () => { toast('Dekodér sa nepodarilo spustiť.'); on({ type: 'fail' }); };
   w.onmessage = ({ data: m }) => {
     if (m.type === 'ready') s.fs = m.fs;
     if (m.type === 'chunk' && keep) { s.len += m.pcm.length; const c = { ...s }; job(async () => { await db.put('chunks', m.pcm, [s.id, m.n]); await db.put('sessions', c); }); }
     if (m.type === 'done' && m.lines >= 16) { const { rgba, t0, T, lines, parity, q, off, sw } = m; s.count = (s.count || 0) + 1;
-      job(async () => db.put('images', { id: `${s.id}-${Math.round(t0 * 10)}`, sid: s.id, time: s.started + t0 * 1000, fs: s.fs, t0, T, lines, parity, q, off, sw, smooth: opt().smooth, png: await png(rgba) })); }
+      job(async () => { const id = `${s.id}-${Math.round(t0 * 10)}`, { ser, no } = await db.get('images', id) || {};   // číslo v albume prežije aj nové dekódovanie
+        await db.put('images', { id, ser, no, sid: s.id, sat: s.sat, time: s.started + t0 * 1000, fs: s.fs, t0, T, lines, parity, q, off, sw, smooth: opt().smooth, png: await png(rgba) }); }); }
     if (m.type === 'stopped') { job(() => on({ ...m, count: s.count || 0, sid: s.id })); w.terminate(); return; }
     on(m);
   };
@@ -81,7 +83,7 @@ export function closeMic() { const m = mic; if (!m) return; mic = null; m.st.get
 export async function start() {
   if (live || !await openMic() || live) return !!live;
   const { ctx, tap, an } = mic, id = Date.now();
-  const w = session('Prelet', m => {
+  const w = session(satellite().name, m => {
     if (m.type === 'stopped') { hook?.(m); if ($('field').hidden) toast(m.count ? `Uložené obrázky: ${m.count}` : 'Nahrávka je v archíve, obraz sa nenašiel.'); return; }
     if (live?.id === id) live.alive = Date.now();
     screen(m);
@@ -125,7 +127,7 @@ async function testSignal(rate, snr) { const e = await import('./encoder.js'); r
 async function demo() {
   if (live) return toast('Najprv zastav počúvanie.');
   $('demo').disabled = true; $('hint').hidden = true; $('st').textContent = 'Pripravujem'; scrollTo(0, 0);
-  const x = await testSignal(48000, 8), w = session('Skúška', m => { screen(m); if (m.type === 'stopped') $('demo').disabled = false; }, true);
+  const x = await testSignal(48000, 8), w = session('Skúška', m => { screen(m); if (m.type === 'stopped') $('demo').disabled = false; }, true, Date.now(), now(), 'test');
   w.postMessage({ cmd: 'start', rate: 48000, opt: opt() });
   for (let i = 0; i < x.length; i += 24000) { w.postMessage({ cmd: 'pcm', x: x.slice(i, i + 24000) }); await new Promise(r => setTimeout(r, 60)); }
   w.postMessage({ cmd: 'stop' });
@@ -139,19 +141,36 @@ async function play() {
 
 // ---------- archív ----------
 let urls = [];
+const satName = x => SATS[x.sat || 'iss']?.name || 'Skuska';
+const SER = SATS.iss.series, inSeries = i => (i.sat || 'iss') === 'iss' && SATS.iss.on.some(([a, b]) => i.time > a && i.time < b + 864e5);
+// Album série: z viacerých kópií toho istého čísla ukáže najlepšiu
+function renderAlbum(im) {
+  const box = $('album'), best = {}; box.textContent = '';
+  for (const i of im) if (i.ser === SER.no && i.no && (!best[i.no] || i.q * i.lines > best[i.no].q * best[i.no].lines)) best[i.no] = i;
+  const n = Object.keys(best).length, h = document.createElement('h2'), g = document.createElement('div'); g.className = 'alb';
+  h.textContent = n === SER.count ? `Séria ${SER.no} je kompletná!` : `Séria ${SER.no}: máš ${n} z ${SER.count}`;
+  for (let k = 1; k <= SER.count; k++) {
+    const b = document.createElement('button'), i = best[k];
+    if (i) { const e = new Image(), s = document.createElement('span'), u = URL.createObjectURL(i.png); urls.push(u); e.src = u; e.alt = `Obrázok ${k}`; s.textContent = k; b.className = 'has'; b.append(e, s); b.onclick = () => openImg(i); }
+    else { b.textContent = k; b.setAttribute('aria-label', `Obrázok ${k} chýba`); b.onclick = () => toast(`Obrázok ${k} ti ešte chýba. Ak ho máš nižšie, otvor ho a vyber číslo.`); }
+    g.append(b);
+  }
+  box.append(h, g);
+}
 export async function renderArchive() {
   const [im, ss] = await Promise.all([db.all('images'), db.all('sessions')]).catch(() => [[], []]);
   urls.forEach(URL.revokeObjectURL); urls = []; im.sort((a, b) => b.time - a.time); ss.sort((a, b) => b.started - a.started);
+  renderAlbum(im);
   const g = $('grid'), r = $('recs'); g.textContent = r.textContent = '';
   for (const i of im) {
     const b = document.createElement('button'), e = new Image(), u = URL.createObjectURL(i.png); urls.push(u); e.src = u; e.alt = 'Obrázok z ' + nice(i.time);
-    b.append(e, nice(i.time)); b.onclick = () => openImg(i); g.append(b);
+    const em = document.createElement('em'); em.textContent = (i.sat || 'iss') !== 'iss' ? satName(i) + ' ' : i.ser === SER.no && i.no ? `${i.no}/${SER.count} ` : inSeries(i) ? 'priraď číslo ' : ''; b.append(e, em, nice(i.time)); b.onclick = () => openImg(i); g.append(b);
   }
   if (!im.length) g.innerHTML = '<p class="empty">Zatiaľ nič. Prijaté obrázky sa uložia samy.</p>';
   for (const s of ss) {
     const d = document.createElement('div'); d.className = 'rec'; const p = document.createElement('p'); p.textContent = `${s.name} ${nice(s.started)}, ${mmss(s.len / s.fs)}`;
     const row = document.createElement('div'); row.className = 'row';
-    for (const [t, f] of [['Dekódovať znova', () => again(s)], ['Stiahnuť WAV', async () => save(wav(await db.audio(s.id), s.fs), `ISS ${stamp(s.started)}.wav`)], ['Zmazať', e => sure(e.target, async () => { await db.delAudio(s.id); await db.del('sessions', s.id); renderArchive(); })]]) { const b = document.createElement('button'); b.textContent = t; b.onclick = f; row.append(b); }
+    for (const [t, f] of [['Dekódovať znova', () => again(s)], ['Stiahnuť WAV', async () => save(wav(await db.audio(s.id), s.fs), `${satName(s)} ${stamp(s.started)}.wav`)], ['Zmazať', e => sure(e.target, async () => { await db.delAudio(s.id); await db.del('sessions', s.id); renderArchive(); })]]) { const b = document.createElement('button'); b.textContent = t; b.onclick = f; row.append(b); }
     d.append(p, row); r.append(d);
   }
   if (!ss.length) r.innerHTML = '<p class="empty">Každé počúvanie sa nahrá, aby sa dalo dekódovať znova.</p>';
@@ -166,7 +185,7 @@ const prog = m => { if (m.type === 'progress') $('fst').textContent = `Dekóduje
 async function again(s) {
   const p = await db.audio(s.id), x = new Float32Array(p.length); for (let i = 0; i < x.length; i++) x[i] = p[i] / 32767;
   $('fst').textContent = 'Dekódujem'; $('fst').scrollIntoView({ block: 'center' });
-  session(s.name, prog, false, s.id, s.started).postMessage({ cmd: 'file', x, rate: s.fs, opt: opt(), nosave: true }, [x.buffer]);
+  session(s.name, prog, false, s.id, s.started, s.sat).postMessage({ cmd: 'file', x, rate: s.fs, opt: opt(), nosave: true }, [x.buffer]);
 }
 async function file(f) {
   if (!f) return; $('fst').textContent = 'Čítam súbor';
@@ -179,10 +198,18 @@ async function file(f) {
 
 // ---------- úprava obrázka ----------
 let ed = null;
+function numbers(i) {
+  $('d-no').hidden = !inSeries(i); const box = $('d-nums'); box.textContent = ''; if ($('d-no').hidden) return;
+  for (let k = 1; k <= SER.count; k++) {
+    const b = document.createElement('button'); b.textContent = k; b.setAttribute('aria-pressed', i.no === k);
+    b.onclick = async () => { i.no = i.no === k ? 0 : k; i.ser = SER.no; await db.put('images', i); numbers(i); renderArchive(); };
+    box.append(b);
+  }
+}
 async function openImg(i) {
   const c = $('big'), x = c.getContext('2d'), bm = await createImageBitmap(i.png); x.drawImage(bm, 0, 0);
   $('d-info').textContent = `${nice(i.time)}, ${i.lines} z 240 riadkov, kvalita ${Math.round(Math.max(0, Math.min(1, (i.q - 0.1) / 0.75)) * 100)} %`;
-  $('d-edit').hidden = $('d-save').hidden = true; $('dlg').showModal(); ed = { i, png: i.png };
+  numbers(i); $('d-edit').hidden = $('d-save').hidden = true; $('dlg').showModal(); ed = { i, png: i.png };
   const s = await db.get('sessions', i.sid); if (!s || ed?.i !== i) return;
   const ch = Math.floor(Math.max(0, i.t0 - 2) / 5), pcm = await db.audio(i.sid, Math.max(0, ch - 1), Math.floor((i.t0 + 40) / 5) + 1); if (!pcm.length || ed?.i !== i) return;
   const first = await db.audio(i.sid, 0, 0), w = new Worker('worker.js', { type: 'module' });
@@ -208,8 +235,8 @@ export function initRx() {
   for (const k of ['d-s', 'd-x', 'd-k']) $(k).oninput = redraw;
   $('d-c').onclick = () => { ed.par = -ed.par; redraw(); };
   $('d-save').onclick = async () => { const p = params(); await db.put('images', { ...ed.i, ...p, png: await shot() }); $('dlg').close(); renderArchive(); };
-  $('d-dl').onclick = async () => save(await shot(), `ISS SSTV ${stamp(ed.i.time)}.png`);
-  $('d-share').onclick = async () => { const f = new File([await shot()], `ISS SSTV ${stamp(ed.i.time)}.png`, { type: 'image/png' }); if (navigator.canShare?.({ files: [f] })) navigator.share({ files: [f] }).catch(() => { }); else save(f, f.name); };
+  $('d-dl').onclick = async () => save(await shot(), `${satName(ed.i)} SSTV ${stamp(ed.i.time)}.png`);
+  $('d-share').onclick = async () => { const f = new File([await shot()], `${satName(ed.i)} SSTV ${stamp(ed.i.time)}.png`, { type: 'image/png' }); if (navigator.canShare?.({ files: [f] })) navigator.share({ files: [f] }).catch(() => { }); else save(f, f.name); };
   $('d-del').onclick = e => sure(e.target, async () => { await db.del('images', ed.i.id); $('dlg').close(); renderArchive(); });
   $('d-x0').onclick = () => $('dlg').close(); $('dlg').onclose = () => { ed?.w?.terminate(); ed = null; };
 }

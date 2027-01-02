@@ -1,6 +1,6 @@
 // Režim V teréne: čaká na prelet, sám nahráva a po prelete ukáže výsledok.
 import { $, show, toast } from './app.js';
-import { now, orbit, target, findPass, nextPass, draw, guide, compass, khz, hm, left, deg } from './pass.js';
+import { now, satellite, orbit, target, findPass, nextPass, draw, guide, compass, khz, hm, left, deg } from './pass.js';
 import { side, at, high, fists, grade } from './orbit.js';
 import { onRx, recording, level, openMic, closeMic, start, stop, wake, warning } from './rx.js';
 import * as db from './db.js';
@@ -34,13 +34,13 @@ function tick() {
 
 function pre(t, from) {
   $('f-cd').textContent = left(from - t);
-  $('f-when').textContent = `Prelet ${hm(P.start)} až ${hm(P.end)}, ISS vyjde na ${at(P.track[0].az)}. Prelet bude ${grade(P.max)}.`;
+  $('f-when').textContent = `Prelet ${hm(P.start)} až ${hm(P.end)}, ${satellite().name} vyjde na ${at(P.track[0].az)}. Prelet bude ${grade(P.max)}.`;
   $('f-first').textContent = khz(P.first);
   const l = level(); if (l) { loud = Math.max(l.db, loud - 0.5); peak = Math.max(l.peak, peak - 0.02); }
   const age = (t - orbit().epoch) / 864e5, far = from - t > 20 * 6e4;
   const rows = [
     !l ? [0, 'Mikrofón nepočúva', warning() || 'Povoľ mikrofón'] : peak > 0.98 ? [0, 'Zvuk je príliš hlasný', 'Stíš stanicu alebo ju trochu oddiaľ'] : loud < -50 ? [0, 'Nepočujem šum stanice', 'Zapni stanicu, squelch 0, mikrofón k reproduktoru'] : [1, 'Mikrofón počúva', 'Šum zo stanice je dosť hlasný'],
-    age < 4 ? [1, 'Dráha ISS je čerstvá', 'Časy sedia na sekundy'] : [0, 'Dráha ISS je stará', `Má ${Math.round(age)} dní, obnov ju cez internet`],
+    age < 4 ? [1, 'Dráha družice je čerstvá', 'Časy sedia na sekundy'] : [0, 'Dráha družice je stará', `Má ${Math.round(age)} dní, obnov ju cez internet`],
     guide({ az: 0, el: 0 }) ? [1, 'Kompas beží', 'Ukáže, kam sa otočiť'] : [0, 'Kompas je vypnutý', 'Nemusí byť, smer ti napíšem', compass, 'Zapnúť']];
   if (far) rows.push([1, 'Máš ešte čas', 'Appku môžeš zavrieť a zapnúť znova 5 minút vopred']);
   const key = JSON.stringify(rows), ul = $('f-chk'); if (ul.dataset.k === key) return; ul.dataset.k = key; ul.textContent = '';
@@ -57,7 +57,7 @@ function liveView(t, r) {
   const s = orbit().at(t); if (!s) return;
   const up = t >= P.start && t <= P.end, ch = t < P.start ? P.first : orbit().channel(Math.min(t, P.end));
   const k = P.switches.findIndex(x => x.ms > t && x.ch !== ch), n = P.switches[k], a = k > 0 ? P.switches[k - 1].ms : P.start;
-  $('f-top').textContent = t < P.start ? `ISS vyjde za ${left(P.start - t)}` : up ? `ISS zapadne za ${left(P.end - t)}` : 'ISS už zapadla, o chvíľu končím';
+  $('f-top').textContent = t < P.start ? `${satellite().name} vyjde za ${left(P.start - t)}` : up ? `${satellite().name} zapadne za ${left(P.end - t)}` : `${satellite().name} už zapadla, o chvíľu končím`;
   $('f-ch').textContent = khz(ch);
   $('f-n1').textContent = n ? `prepni za ${left(n.ms - t)}` : 'posledný kanál'; $('f-n2').textContent = n ? `na ${khz(n.ch)}` : '';
   $('f-pg').style.width = n ? Math.max(0, Math.min(1, (t - a) / (n.ms - a))) * 100 + '%' : '100%';

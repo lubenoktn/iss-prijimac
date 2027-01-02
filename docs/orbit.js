@@ -1,21 +1,34 @@
-// Dráha ISS, prelety a Doppler nad satellite.js (SGP4).
+// Dráhy družíc, prelety a Doppler nad satellite.js (SGP4).
 import { twoline2satrec, propagate, gstime, eciToEcf, eciToGeodetic, geodeticToEcf, ecfToLookAngles } from './satellite.js';
 const R = Math.PI / 180, C = 299792.458;
-export const FREQ = 437.55, CHANNELS = [437.56, 437.555, 437.55, 437.545, 437.54];
+const day = d => [Date.UTC(2027, 0, d), Date.UTC(2027, 0, d + 1)];
 
-// Záložné údaje pre prvé spustenie bez internetu (CelesTrak, 1. 1. 2027)
-export const SEED = ['1 25544U 98067A   27001.40763817  .00006481  00000+0  12103-3 0  9994', '2 25544  51.6329  38.9552 0006358 190.6818 169.4037 15.50093012602481'];
+// Novú družicu stačí pridať sem. seed: záložná dráha bez internetu (CelesTrak, 1. 1. 2027),
+// on: kedy má podľa rozvrhu vysielať obrázky [od, do], series: číslo a počet obrázkov série.
+export const SATS = {
+  iss: { name: 'ISS', norad: 25544, freq: 437.55, eye: true,
+    seed: ['1 25544U 98067A   27001.79445487  .00006634  00000+0  12367-3 0  9998', '2 25544  51.6329  37.0383 0006323 192.1264 167.9574 15.50098974602545'],
+    on: [[Date.UTC(2026, 11, 31, 9, 45), Date.UTC(2027, 0, 8, 16, 30)]], series: { no: 36, count: 12 },
+    info: 'https://www.ariss.org/upcoming-sstv-events.html', note: '' },
+  umka: { name: 'UmKA-1', norad: 57172, freq: 437.625, eye: false,
+    seed: ['1 57172U 23091G   27001.93594118  .00005303  00000+0  23016-3 0  9992', '2 57172  97.4802  64.8246 0013115 139.4613 220.7603 15.22691624194239'],
+    on: [1, 2, 3, 6, 7, 9, 10].map(day),
+    info: 'https://site.amsat-f.org/', note: 'Je menšia, signál čakaj slabší než z ISS.' },
+};
+// Päť kanálov po 5 kHz: prvý na začiatok preletu, posledný na koniec
+export const channels = s => [2, 1, 0, -1, -2].map(k => s.freq + k * 0.005);
 
 const sum = l => { let s = 0; for (const c of l.slice(0, 68)) s += c === '-' ? 1 : +c || 0; return s % 10; };
-export function parseTLE(text) {
+export function parseTLE(text, norad = 25544) {
   const l = String(text).split(/\r?\n/).map(s => s.trimEnd());
-  const a = l.find(s => /^1 25544/.test(s)), b = l.find(s => /^2 25544/.test(s));
+  const a = l.find(s => s.startsWith('1 ' + norad)), b = l.find(s => s.startsWith('2 ' + norad));
   if (!a || !b || a.length < 69 || b.length < 69 || sum(a) !== +a[68] || sum(b) !== +b[68]) return null;
   return [a.slice(0, 69), b.slice(0, 69)];
 }
 
 export class Orbit {
-  constructor(tle, obs) {
+  constructor(tle, obs, sat = SATS.iss) {
+    this.sat = sat;
     this.rec = twoline2satrec(tle[0], tle[1]);
     this.epoch = (this.rec.jdsatepoch - 2440587.5) * 864e5;
     this.g = { latitude: obs.lat * R, longitude: obs.lon * R, height: (obs.alt || 0) / 1000 };
@@ -33,12 +46,12 @@ export class Orbit {
     if (!r || !a || !b) return null;
     const rr = b.l.rangeSat - a.l.rangeSat;           // km/s, kladné = vzďaľuje sa
     const geo = eciToGeodetic(r.p, r.gm);
-    return { az: r.l.azimuth / R, el: r.l.elevation / R, range: r.l.rangeSat, rr, freq: FREQ * (1 - rr / C),
+    return { az: r.l.azimuth / R, el: r.l.elevation / R, range: r.l.rangeSat, rr, freq: this.sat.freq * (1 - rr / C),
       lat: geo.latitude / R, lon: ((geo.longitude / R + 540) % 360) - 180, alt: geo.height };
   }
   channel(ms) {
-    const f = this.at(ms)?.freq ?? FREQ;
-    return Math.max(0, Math.min(4, Math.round((437.56 - f) / 0.005)));
+    const f = this.at(ms)?.freq ?? this.sat.freq;
+    return Math.max(0, Math.min(4, Math.round((this.sat.freq + 0.01 - f) / 0.005)));
   }
   // Je stanica osvetlená Slnkom a u nás tma?
   visible(ms) {
@@ -81,7 +94,8 @@ export class Orbit {
     for (let i = 0; i <= 60; i++) { const ms = p.start + (p.end - p.start) * i / 60, r = this.raw(ms).l; p.track.push({ ms, az: r.azimuth / R, el: r.elevation / R }); }
     let c = this.channel(p.start); p.first = c;
     for (let t = p.start; t < p.end; t += 1000) { const n = this.channel(t); if (n !== c) { p.switches.push({ ms: t, ch: n }); c = n; } }
-    p.eye = p.track.some(q => q.el >= 10 && this.visible(q.ms));
+    p.on = this.sat.on.some(([a, b]) => p.end > a && p.start < b);
+    p.eye = this.sat.eye && p.track.some(q => q.el >= 10 && this.visible(q.ms));
     return p;
   }
 }

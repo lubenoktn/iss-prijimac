@@ -1,5 +1,6 @@
-import {Orbit,SEED,parseTLE,facing,rose,CHANNELS} from '../docs/orbit.js';
-console.log('tle',!!parseTLE(SEED.join('\n')));
+import {Orbit,SATS,channels,parseTLE,facing,rose} from '../docs/orbit.js';
+const SEED=SATS.iss.seed,CHANNELS=channels(SATS.iss);
+for(const k in SATS)console.log('tle',k,!!parseTLE(SATS[k].seed.join('\n'),SATS[k].norad));
 const o=new Orbit(SEED,{lat:48.894,lon:18.04,alt:210});
 console.log(o.at(Date.UTC(2027,0,1,17,19,56)),'cakam lat -32.84 lon 5.74 alt 429 az 190.4 el -39.1 d 8655');
 const f=t=>new Date(t).toLocaleString('sk',{timeZone:'Europe/Bratislava'});

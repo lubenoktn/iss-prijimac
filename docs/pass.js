@@ -1,35 +1,56 @@
-import { Orbit, SEED, CHANNELS, parseTLE, facing, turn, rose, side, from, at, high, fists, grade } from './orbit.js';
+import { Orbit, SATS, channels, parseTLE, facing, turn, rose, side, from, at, high, fists, grade } from './orbit.js';
 import { $, toast, cfg, save, two, stamp } from './app.js';
 
-// Posledná známa séria vysielania (ariss.org). Po skončení appka odkáže na aktuálny rozvrh.
-const EVENT = { from: Date.UTC(2026, 11, 31, 9, 45), to: Date.UTC(2027, 0, 8, 16, 30) };
 const shiftT = (() => { const t = new URLSearchParams(location.search).get('t'); return t ? Date.parse(t) - Date.now() : 0; })();
 export const now = () => Date.now() + shiftT;
-const khz = c => CHANNELS[c].toFixed(3).replace('.', ',');
+const khz = c => channels(S)[c].toFixed(3).replace('.', ',');
 const hm = ms => { const d = new Date(ms); return two(d.getHours()) + ':' + two(d.getMinutes()); };
 const hms = ms => hm(ms) + ':' + two(new Date(ms).getSeconds());
 const left = ms => { let s = Math.max(0, Math.round(ms / 1000)); const h = s / 3600 | 0; s %= 3600; return (h ? h + ':' + two(s / 60 | 0) : (s / 60 | 0)) + ':' + two(s % 60); };
 const deg = v => Math.round(v) + '°';
-let orb, list = [], sel = null, head = null, lastCh = -1, loc, tle, on0 = null;
+let sid = 'iss', S = SATS.iss, orb, list = [], sel = null, head = null, lastCh = -1, loc, on0 = null;
+const orbs = {}, lists = {}, tles = {};
+let told = '';
+export const satellite = () => ({ id: sid, ...S });
+const key = id => id === 'iss' ? 'tle' : 'tle.' + id;
 
 function rebuild() {
-  orb = new Orbit(tle.l, loc); sel = null;
-  list = orb.passes(now(), 5, 5, cfg.get('minmax', 10));
+  for (const id in SATS) { orbs[id] = new Orbit(tles[id], loc, SATS[id]); lists[id] = orbs[id].passes(now(), 5, 5, cfg.get('minmax', 10)); }
+  use(sid);
+}
+// Prepne družicu, pre ktorú platí celá obrazovka aj režim V teréne
+function use(id) {
+  sid = id; S = SATS[id]; cfg.set('sat', id); orb = orbs[id]; list = lists[id]; sel = null; told = ''; lastCh = -1;
+  for (const e of document.querySelectorAll('.satn')) e.textContent = S.name;
   $('loc').textContent = `${loc.name || 'Moja poloha'}: ${loc.lat.toFixed(3)}° s. š., ${loc.lon.toFixed(3)}° v. d.`;
   const age = (now() - orb.epoch) / 864e5;
   $('tle').textContent = `Údaje o dráhe sú z ${new Date(orb.epoch).toLocaleDateString('sk')}.` + (age > 5 ? ' Sú staré, obnov ich cez internet, inak časy nebudú presné.' : '');
-  renderList();
+  renderEvent(); renderSats(); renderList();
+}
+function renderSats() {
+  const box = $('sats'); box.textContent = '';
+  for (const id in SATS) {
+    const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('small'), p = lists[id].find(p => p.end > now() && p.on) || lists[id].find(p => p.end > now());
+    n.textContent = SATS[id].name; s.textContent = !p ? 'nič v dohľade' : p.start < now() ? 'letí práve teraz' : `${new Date(p.start).getDate() === new Date(now()).getDate() ? 'dnes' : new Date(p.start).toLocaleDateString('sk', { weekday: 'short' })} ${hm(p.start)}${p.on ? '' : ', bez obrázkov'}`;
+    b.setAttribute('aria-pressed', id === sid); b.append(n, s); b.onclick = () => { use(id); tick(); }; box.append(b);
+  }
+}
+function renderEvent() {
+  const e = $('event'), t = now(), a = document.createElement('a'), r = S.on.find(([, b]) => b > t), f = ms => new Date(ms).toLocaleString('sk', { day: 'numeric', month: 'numeric' });
+  a.href = S.info; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r ? 'Rozvrh' : 'Kedy bude ďalšia';
+  e.textContent = !r ? 'Séria obrázkov, o ktorej viem, sa skončila. ' : S.on.length > 1 ? `${S.name} má vysielať obrázky ${S.on.filter(([, b]) => b > t).map(([x]) => new Date(x).getUTCDate() + '.').join(', ')} januára. ${S.note} ` : `${S.name} vysiela obrázky do ${f(r[1])} ${hm(r[1])}. `;
+  e.append(a);
 }
 function renderList() {
   const box = $('list'); box.textContent = ''; let day = '';
   for (const p of list) {
     const d = new Date(p.start).toLocaleDateString('sk', { weekday: 'long', day: 'numeric', month: 'numeric' });
     if (d !== day) { const h = document.createElement('p'); h.className = 'day'; h.textContent = day = d; box.append(h); }
-    const b = document.createElement('button'); b.className = 'pass' + (p.max >= 40 ? ' good' : ''); b.setAttribute('aria-pressed', p === sel);
+    const b = document.createElement('button'); b.className = 'pass' + (!p.on ? ' off' : p.max >= 40 ? ' good' : ''); b.setAttribute('aria-pressed', p === sel);
     const t = document.createElement('b'), m = document.createElement('span'), x = document.createElement('span'), s = document.createElement('small');
     t.textContent = hm(p.start); m.textContent = `${from(p.track[0].az)} na ${side(p.track[60].az)}`;
     x.className = 'mx'; x.textContent = grade(p.max);
-    s.textContent = `${Math.round((p.end - p.start) / 6e4)} minút, vystúpi ${high(p.max)}${p.eye ? ', uvidíš ju aj okom' : ''}`;
+    s.textContent = `${Math.round((p.end - p.start) / 6e4)} minút, vystúpi ${high(p.max)}${p.eye ? ', uvidíš ju aj okom' : ''}${p.on ? '' : ', obrázky v tom čase nemá vysielať'}`;
     b.append(t, m, x, s); b.onclick = () => { sel = sel === p ? null : p; renderList(); renderSel(); draw(); if (sel) $('radar').scrollIntoView({ block: 'center' }); };
     box.append(b);
   }
@@ -48,14 +69,15 @@ function renderSel() {
 function ics(p) {
   const z = ms => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, '');
   const ch = [{ ms: p.start, ch: p.first }, ...p.switches].map(s => `${hms(s.ms)} ${khz(s.ch)}`).join('\\n');
-  const t = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//iss-prijimac//SK', 'BEGIN:VEVENT', `UID:iss-${p.start}@iss-prijimac`, `DTSTAMP:${z(Date.now())}`, `DTSTART:${z(p.start)}`, `DTEND:${z(p.end)}`,
-    `SUMMARY:ISS ${deg(p.max)}\\, ${rose(p.track[0].az)} → ${rose(p.track[60].az)}`, `DESCRIPTION:${ch.replace(/,/g, '\\,')}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:ISS', 'TRIGGER:-PT15M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
-  save(new Blob([t.join('\r\n') + '\r\n'], { type: 'text/calendar' }), `ISS ${stamp(p.start)}.ics`);
+  const t = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//iss-prijimac//SK', 'BEGIN:VEVENT', `UID:${sid}-${p.start}@iss-prijimac`, `DTSTAMP:${z(Date.now())}`, `DTSTART:${z(p.start)}`, `DTEND:${z(p.end)}`,
+    `SUMMARY:${S.name} ${deg(p.max)}\\, ${rose(p.track[0].az)} → ${rose(p.track[60].az)}`, `DESCRIPTION:${ch.replace(/,/g, '\\,')}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + S.name, 'TRIGGER:-PT15M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
+  save(new Blob([t.join('\r\n') + '\r\n'], { type: 'text/calendar' }), `${S.name} ${stamp(p.start)}.ics`);
 }
 
 function tick() {
   const t = now();
-  if (list.length && list[0].end < t) { list.shift(); if (sel && sel.end < t) sel = null; renderList(); }
+  for (const id in lists) if (id !== sid && lists[id][0]?.end < t) { lists[id].shift(); renderSats(); }
+  if (list.length && list[0].end < t) { list.shift(); renderSats(); if (sel && sel.end < t) sel = null; renderList(); }
   const p = list[0], s = orb.at(t); if (!s) return;
   const live = p && p.start <= t;
   const g = $('guide'); g.className = 'guide' + (live ? ' live' : '');
@@ -64,7 +86,7 @@ function tick() {
   if (live) {
     const ch = orb.channel(t), n = p.switches.find(x => x.ms > t && x.ch !== ch);
     const next = n ? `za ${left(n.ms - t)} prepni na ${khz(n.ch)}` : `koniec preletu za ${left(p.end - t)}`;
-    $('nx-label').textContent = 'ISS práve letí nad nami'; $('nx-time').textContent = left(p.end - t);
+    $('nx-label').textContent = `${S.name} práve letí nad nami`; $('nx-time').textContent = left(p.end - t);
     $('nx-sub').textContent = 'do konca preletu';
     $('tn-f').textContent = khz(ch); $('tn-n').textContent = next;
     set(khz(ch), next, side(s.az), high(s.el));
@@ -84,28 +106,27 @@ function tick() {
   todo(t, p, s, live);
   if (head) {                                         // smer k ISS, pred preletom k miestu, kde vyjde
     const q = live && !sel ? s : cur()?.track[0], a = $('aim'); a.hidden = !q;
-    if (q) { const g = guide(q); a.className = 'aim' + (g.hit ? ' hit' : ''); a.textContent = g.hit ? `${live && !sel ? 'Stojíš správne' : 'Tu vyjde ISS'}` : g.t + (live && !sel ? '' : ', tam vyjde'); }
+    if (q) { const g = guide(q); a.className = 'aim' + (g.hit ? ' hit' : ''); a.textContent = g.hit ? `${live && !sel ? 'Stojíš správne' : 'Tu vyjde ' + S.name}` : g.t + (live && !sel ? '' : ', tam vyjde'); }
   }
   draw(s);
 }
 
-const best = p => { const b = p.max < 40 && list.find(x => x.max >= 40); return b ? ` Najbližší výborný je o ${hm(b.start)}.` : ''; };
+const best = p => { const b = p.max < 40 && list.find(x => x.on && x.max >= 40); return b ? ` Najbližší výborný je o ${hm(b.start)}.` : ''; };
 // Čo mám teraz robiť: pár viet, bez stupňov
-let told = '';
 function todo(t, p, s, live) {
   let rows;
   if (!p) rows = [];
-  else if (live) rows = [['big', `Mier na ${side(s.az)}, ${high(s.el)}`], ['howto', `To je asi ${fists(s.el)} (päsť na natiahnutej ruke). Anténu pomaly veď za ISS na ${side(p.track[60].az)}.`]];
+  else if (live) rows = [['big', `Mier na ${side(s.az)}, ${high(s.el)}`], ['howto', `To je asi ${fists(s.el)} (päsť na natiahnutej ruke). Anténu pomaly veď za družicou na ${side(p.track[60].az)}.`]];
   else {
     const min = (p.start - t) / 6e4, a = p.track[0].az, k = p.track[60].az;
     rows = [['big', min > 20 ? 'Teraz nerob nič' : min > 3 ? 'Choď von a priprav sa' : 'Priprav sa, už letí'],
-      ['howto', 'ISS je ešte za obzorom, nepočuť ju. Smery platia až počas preletu.'],
+      ['howto', `${S.name} je ešte za obzorom, nepočuť ju. Smery platia až počas preletu.`],
       ['step', hm(p.start - 6e5), `Choď von, zapni stanicu a nalaď ${khz(p.first)}`],
       ['step', hm(p.start), `Mier na ${side(a)}, ${high(5)}`],
-      ['step', hm(p.peak), `ISS je najvyššie, mier ${high(p.max)}`],
-      ['step', hm(p.end), `Koniec, ISS zapadne na ${at(k)}`]];
+      ['step', hm(p.peak), `${S.name} je najvyššie, mier ${high(p.max)}`],
+      ['step', hm(p.end), `Koniec, ${S.name} zapadne na ${at(k)}`]];
   }
-  const key = JSON.stringify(rows); if (key === told) return; told = key;
+  const txt = JSON.stringify(rows); if (txt === told) return; told = txt;
   const box = $('todo'); box.textContent = '';
   for (const [c, x, y] of rows) { const e = document.createElement('p'); e.className = c; if (y) { const b = document.createElement('b'), d = document.createElement('span'); b.textContent = x; d.textContent = y; e.append(b, d); } else e.textContent = x; box.append(e); }
 }
@@ -133,7 +154,7 @@ export function draw(s = orb.at(now()), c = $('radar'), pass = null) {
       const i = Math.min(59, Math.max(0, Math.round((q.ms - p.start) / (p.end - p.start) * 60))), a = p.track[i], [u, v] = pt(a.az, a.el);
       const b = p.track[i + 1], [u2, v2] = pt(b.az, b.el), l = Math.hypot(u2 - u, v2 - v) || 1;
       let nx = -(v2 - v) / l, ny = (u2 - u) / l; if ((nx * (u - m) + ny * (v - m) < 0) !== (a.el < 20)) { nx = -nx; ny = -ny; }
-      x.fillStyle = '#f6ece2'; x.beginPath(); x.arc(u, v, 4, 0, 7); x.fill(); x.fillText(CHANNELS[q.ch].toFixed(3).slice(4), u + nx * 18, v + ny * 18);
+      x.fillStyle = '#f6ece2'; x.beginPath(); x.arc(u, v, 4, 0, 7); x.fill(); x.fillText(channels(S)[q.ch].toFixed(3).slice(4), u + nx * 18, v + ny * 18);
     }
   }
   if (head) {                                         // hore je smer, ktorým stojíš
@@ -173,33 +194,31 @@ export async function compass() {
 }
 
 async function fetchTLE(force) {
-  const last = cfg.get('tleTry', 0); if (!force && Date.now() - last < 6 * 36e5) return;
-  cfg.set('tleTry', Date.now());
-  const src = [
-    ['https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE', r => r.text()],
-    ['https://tle.ivanstanojevic.me/api/tle/25544', r => r.json().then(j => j.line1 + '\n' + j.line2)],
-    ['https://api.wheretheiss.at/v1/satellites/25544/tles', r => r.json().then(j => j.line1 + '\n' + j.line2)]];
-  for (const [u, f] of src) try {
-    const r = await fetch(u, { signal: AbortSignal.timeout(9000) }); if (!r.ok) continue;
-    const l = parseTLE(await f(r)); if (!l) continue;
-    if (new Orbit(l, loc).epoch >= orb.epoch) { tle = { l }; cfg.set('tle', tle); rebuild(); }
-    return force && toast('Dráha ISS je aktuálna.');
-  } catch { }
-  if (force) toast('Dráhu sa nepodarilo stiahnuť. Platí posledná uložená.');
+  const last = cfg.get('tleTry', 0); if (!force && Date.now() - last < 6 * 36e5 && Object.keys(SATS).every(id => cfg.get(key(id), 0))) return;
+  cfg.set('tleTry', Date.now()); let ok = 0, fresh = false;
+  for (const id in SATS) {
+    const n = SATS[id].norad, two = r => r.json().then(j => j.line1 + '\n' + j.line2);
+    const src = [[`https://celestrak.org/NORAD/elements/gp.php?CATNR=${n}&FORMAT=TLE`, r => r.text()], [`https://tle.ivanstanojevic.me/api/tle/${n}`, two]];
+    if (id === 'iss') src.push([`https://api.wheretheiss.at/v1/satellites/${n}/tles`, two]);
+    for (const [u, f] of src) try {
+      const r = await fetch(u, { signal: AbortSignal.timeout(9000) }); if (!r.ok) continue;
+      const l = parseTLE(await f(r), n); if (!l) continue;
+      if (new Orbit(l, loc).epoch >= orbs[id].epoch) { tles[id] = l; cfg.set(key(id), { l }); fresh = true; }
+      ok++; break;
+    } catch { }
+  }
+  if (fresh) rebuild();
+  if (force) toast(ok === Object.keys(SATS).length ? 'Dráhy sú aktuálne.' : 'Nepodarilo sa stiahnuť všetko. Platí posledná uložená dráha.');
 }
 
 export function initPass() {
   loc = cfg.get('loc', { lat: 48.894, lon: 18.04, alt: 210, name: 'Trenčín' });
-  tle = cfg.get('tle', { l: SEED });
-  if (new Orbit(SEED, loc).epoch > new Orbit(tle.l, loc).epoch) tle = { l: SEED };
-  const e = $('event'), t = now(), a = document.createElement('a'); a.href = 'https://www.ariss.org/upcoming-sstv-events.html'; a.target = '_blank'; a.rel = 'noopener';
-  if (t > EVENT.from && t < EVENT.to) { e.textContent = `ISS vysiela obrázky do ${new Date(EVENT.to).toLocaleString('sk', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}. `; a.textContent = 'Rozvrh ARISS'; }
-  else { e.textContent = 'Séria obrázkov, o ktorej viem, sa skončila. '; a.textContent = 'Kedy bude ďalšia'; }
-  e.append(a);
+  for (const id in SATS) { const l = cfg.get(key(id), null)?.l, seed = SATS[id].seed; tles[id] = l && new Orbit(l, loc).epoch > new Orbit(seed, loc).epoch ? l : seed; }
+  sid = SATS[cfg.get('sat', 'iss')] ? cfg.get('sat', 'iss') : 'iss';
   $('decl').value = cfg.get('decl', 5.5); $('decl').onchange = e => cfg.set('decl', +e.target.value || 0);
   $('minmax').value = cfg.get('minmax', 10); $('minmax').onchange = e => { cfg.set('minmax', +e.target.value); rebuild(); };
   $('compass').onclick = compass; $('tle-get').onclick = () => fetchTLE(true);
-  $('tle-set').onclick = () => { const l = parseTLE($('tle-in').value); if (!l) return toast('Toto nie je platné TLE pre ISS.'); tle = { l }; cfg.set('tle', tle); rebuild(); toast('TLE je uložené.'); };
+  $('tle-set').onclick = () => { const l = parseTLE($('tle-in').value, S.norad); if (!l) return toast(`Toto nie je platné TLE pre ${S.name}.`); tles[sid] = l; cfg.set(key(sid), { l }); rebuild(); toast('TLE je uložené.'); };
   $('gps').onclick = () => navigator.geolocation?.getCurrentPosition(p => { loc = { lat: p.coords.latitude, lon: p.coords.longitude, alt: p.coords.altitude || 200 }; cfg.set('loc', loc); rebuild(); toast('Poloha je uložená.'); }, () => toast('Polohu sa nepodarilo zistiť.'), { timeout: 15000 });
   rebuild(); tick(); setInterval(tick, 250); addEventListener('resize', () => draw()); fetchTLE(false);
 }

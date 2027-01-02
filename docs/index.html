@@ -14,24 +14,25 @@
 <body>
 <main>
 <section id="p-pass">
+  <div id="sats" role="group" aria-label="Družica"></div>
   <p id="event" class="event"></p>
   <div class="next"><span id="nx-label">Počítam prelety…</span><strong id="nx-time">–</strong><span id="nx-sub"></span></div>
   <div id="tune" class="tune" hidden><span>Nalaď</span><b id="tn-f"></b><span id="tn-n"></span></div>
   <div id="todo"></div>
   <button id="arm" class="wide main">Nahrať prelet automaticky</button>
   <canvas id="radar" role="img" aria-label="Radar oblohy s dráhou preletu"></canvas>
-  <p class="dim legend">Stred kruhu je nad tvojou hlavou, okraj je obzor. Oranžová čiara je cesta ISS.</p>
+  <p class="dim legend">Stred kruhu je nad tvojou hlavou, okraj je obzor. Oranžová čiara je cesta družice.</p>
   <p id="aim" class="aim" hidden></p>
   <button id="compass" class="wide">Zapnúť kompas</button>
   <details id="nums"><summary>Presné čísla</summary><dl class="nums"><div><dt>Smer</dt><dd id="n-az">–</dd></div><div><dt>Výška nad obzorom</dt><dd id="n-el">–</dd></div><div><dt>Vzdialenosť</dt><dd id="n-d">–</dd></div><div><dt>Frekvencia</dt><dd id="n-f">–</dd></div></dl></details>
   <div id="sel"></div>
-  <h2>Kedy poletí ISS</h2>
+  <h2>Kedy poletí <span class="satn">ISS</span></h2>
   <div id="list"></div>
   <details id="setup"><summary>Poloha a dráha</summary>
     <p id="loc"></p>
     <button id="gps">Použiť moju polohu</button>
     <p id="tle"></p>
-    <button id="tle-get">Obnoviť dráhu ISS</button>
+    <button id="tle-get">Obnoviť dráhy družíc</button>
     <label>Magnetická odchýlka (°)<input id="decl" type="number" step="0.5" inputmode="decimal"></label>
     <label>Ukázať prelety s maximom aspoň<select id="minmax"><option value="10">10°</option><option value="20">20°</option><option value="40">40°</option></select></label>
     <label>Vložiť TLE ručne<textarea id="tle-in" rows="3" placeholder="1 25544U …&#10;2 25544 …"></textarea></label>
@@ -49,7 +50,7 @@
   <p id="warn" class="warn" hidden></p>
   <label>Vyhladenie šumu<select id="smooth"><option value="0">Ostré</option><option value="1">Stredné</option><option value="2">Silné</option></select></label>
   <label>Zdroj zvuku<select id="dev"><option value="">Predvolený mikrofón</option></select></label>
-  <details><summary>Vyskúšať bez ISS</summary>
+  <details><summary>Vyskúšať bez družice</summary>
     <p>Skúšobný obraz prejde dekodérom aj so šumom. Signál si môžeš aj prehrať nahlas a prijať ho druhým zariadením: mikrofón daj 2 až 5 cm od jedného reproduktora, inak ozvena z miestnosti rozmaže obraz.</p>
     <button id="demo">Dekódovať skúšobný signál</button> <button id="play">Prehrať nahlas</button>
   </details>
@@ -60,6 +61,8 @@
 
 <section id="p-arc" hidden>
   <h1>Archív</h1>
+  <div id="album"></div>
+  <h2>Všetky obrázky</h2>
   <div id="grid"></div>
   <h2>Nahrávky</h2>
   <div id="recs"></div>
@@ -99,6 +102,7 @@
 <dialog id="dlg">
   <canvas id="big" width="320" height="240"></canvas>
   <p id="d-info"></p>
+  <div id="d-no"><p>Ktorý obrázok série to je? Číslo je vpravo na obrázku, napríklad 3/12.</p><div id="d-nums"></div></div>
   <div id="d-edit">
     <label>Vyhladenie<select id="d-s"><option value="0">Ostré</option><option value="1">Stredné</option><option value="2">Silné</option></select></label>
     <label>Posun do strán<input id="d-x" type="range" min="-160" max="160" step="1"></label>

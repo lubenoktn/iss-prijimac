@@ -77,3 +77,4 @@ dialog{border:0;padding:14px 16px 24px;background:var(--bg);color:var(--ink);wid
 #lay input{appearance:none;width:52px;min-height:30px;height:30px;padding:0;border-radius:15px;background:#3a2e27;border:0;position:relative;flex:none;cursor:pointer}#lay input::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#f6ece2;transition:left .15s}#lay input:checked{background:var(--hot)}#lay input:checked::after{left:25px}
 #p-pass .next strong{font-size:clamp(44px,13vw,60px)}#arm{margin-top:12px}#todo{margin:14px 0 6px;gap:6px}#todo p{font-size:17px}#todo .big{font-size:21px}#todo b{font-size:18px}#p-pass .event{margin-bottom:10px}#p-pass h2{margin-top:18px}#p-pass details,#p-rx details{margin-top:8px}
 #spec{margin-top:12px}#grid .empty{grid-column:1/-1}
+#ver{margin:12px 0 0;text-align:center;font-size:14px}

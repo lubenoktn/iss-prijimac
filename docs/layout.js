@@ -1,5 +1,5 @@
 // Čo je na ktorej stránke vidieť. Blok má data-b (kľúč), data-l (názov) a data-off, ak je na začiatku skrytý.
-import { $, cfg } from './app.js';
+import { $, cfg, VERSION } from './app.js';
 let pick = {};
 const key = b => b.closest('section').id + '.' + b.dataset.b;
 const on = b => pick[key(b)] ?? !('off' in b.dataset);
@@ -16,7 +16,7 @@ function fill() {
 }
 export function initLayout() {
   pick = cfg.get('blocks', {});
-  apply();
+  apply(); $('ver').textContent = `Verzia ${VERSION}`;
   $('edit').onclick = () => { fill(); $('lay').showModal(); };
   $('lay-ok').onclick = () => $('lay').close();
   $('lay-def').onclick = () => { const p = document.querySelector('main section:not([hidden])').id; pick = Object.fromEntries(Object.entries(pick).filter(([k]) => !k.startsWith(p + '.'))); cfg.set('blocks', pick); apply(); fill(); };

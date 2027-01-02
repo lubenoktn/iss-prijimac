@@ -1,7 +1,8 @@
 import { initPass } from './pass.js';
-import { initRx, renderArchive } from './rx.js';
+import { initRx, renderArchive, recording } from './rx.js';
 import { initField } from './field.js';
 import { initLayout } from './layout.js';
+export const VERSION = 10;
 export const $ = id => document.getElementById(id);
 let tt;
 export function toast(s) { const t = $('toast'); t.textContent = s; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 4500); }
@@ -15,4 +16,10 @@ export function show(p) {
 }
 document.querySelector('nav').onclick = e => e.target.dataset.p && show(e.target.dataset.p);
 queueMicrotask(() => { initPass(); initRx(); initField(); initLayout(); });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+// Nové vydanie sa stiahne na pozadí celé naraz a stránka sa sama obnoví, nikdy však počas nahrávania
+if ('serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker, had = !!sw.controller;
+  const reload = () => recording() || !$('field').hidden ? setTimeout(reload, 5000) : location.reload();
+  sw.addEventListener('controllerchange', () => had && reload());
+  sw.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => { }); })).catch(() => { });
+}

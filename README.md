@@ -31,7 +31,7 @@ V Chrome na Androide otvor adresu a zvoľ „Pridať na plochu“.
 - `field.js` režim V teréne: čakanie na prelet, automatické nahrávanie, súhrn
 - `rx.js` obrazovky Príjem a Archív, `db.js` úložisko, `sw.js` offline
 
-Nový súbor pridaj aj do zoznamu v `sw.js`. Družice, frekvencie, rozvrh vysielania a číslo série sú v `orbit.js` (`SATS`). Novú družicu stačí pridať tam.
+Pri každej zmene zvýš číslo verzie v `sw.js` aj `app.js` (`VERSION`), inak sa nové vydanie do telefónov nedostane. Nový súbor pridaj aj do zoznamu v `sw.js`. Družice, frekvencie, rozvrh vysielania a číslo série sú v `orbit.js` (`SATS`). Novú družicu stačí pridať tam.
 
 ## Testy
 
